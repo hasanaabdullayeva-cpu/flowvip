@@ -29,6 +29,9 @@ import {
   Pause,
   ChevronRight,
   Trash2,
+  Link2,
+  Check,
+  X,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import AccountModal from './components/AccountModal';
@@ -99,6 +102,8 @@ export default function App() {
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
   const [showMusicMenu, setShowMusicMenu] = useState(false);
+  const [showCodeConnect, setShowCodeConnect] = useState(false);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
 
   const [myEdit, setMyEdit] = useState(null);
   const [photos, setPhotos] = useState([]);
@@ -132,7 +137,6 @@ export default function App() {
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   const currentPhoto = photos[photoIdx] || null;
-  const shouldHideOverlayByDefault = status === 'connected' && messages.length > 0 && !showSettings;
 
   const myStageRef = useRef({
     editName: null,
@@ -541,6 +545,17 @@ export default function App() {
       setStatus('idle');
     });
 
+    socket.on('code-connect-result', ({ ok, code, reason }) => {
+      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (!ok) {
+        const msgText =
+          reason === 'busy'
+            ? `${code}: Suhbatdosh hozir boshqa suhbatda.`
+            : `${code}: Suhbatdosh hozir onlayn emas — ulanib bo‘lmadi.`;
+        setMessages((prev) => [...prev, { id: Date.now(), sender: 'system', text: msgText, time: nowStr }]);
+      }
+    });
+
     socket.on('webrtc-signal', async ({ from, signal }) => {
       if (!signal) return;
       if (signal.type === 'offer') {
@@ -584,20 +599,26 @@ export default function App() {
       ]);
     });
 
-    socket.on('save-request', ({ fromId }) => {
-      setIncomingSaveRequest({ fromId });
+    socket.on('save-request', ({ fromId, requesterCode }) => {
+      setIncomingSaveRequest({ fromId, requesterCode });
     });
 
-    socket.on('save-response', ({ approved, partnerId: pId }) => {
+    socket.on('save-response', ({ approved, partnerId: pId, linkCode }) => {
       const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      if (approved) {
+      if (approved && linkCode) {
+        socket.emit('register-link-code', { code: linkCode });
         setSavedPartners((prev) => {
-          if (prev.some((x) => x.id === pId)) return prev;
-          return [{ id: pId, savedAt: nowStr }, ...prev];
+          const filtered = prev.filter((x) => x.code !== linkCode);
+          return [{ id: pId, code: linkCode, savedAt: nowStr }, ...filtered];
         });
         setMessages((prev) => [
           ...prev,
-          { id: Date.now(), sender: 'system', text: t.saveAcceptedMsg, time: nowStr },
+          {
+            id: Date.now(),
+            sender: 'system',
+            text: `${t.saveAcceptedMsg} Kod: ${linkCode}`,
+            time: nowStr,
+          },
         ]);
       } else {
         setMessages((prev) => [
@@ -647,6 +668,15 @@ export default function App() {
     closePeerConnection();
     setStatus('idle');
     socketRef.current?.emit('leave-search');
+  }
+
+  async function handleConnectBySavedCode(codeValue) {
+    const clean = (codeValue || '').trim().toUpperCase();
+    if (!clean) return;
+    await ensureLocalMedia();
+    socketRef.current?.emit('register-link-code', { code: clean });
+    socketRef.current?.emit('connect-by-code', { code: clean });
+    setShowCodeConnect(false);
   }
 
   function toggleCamera() {
@@ -794,7 +824,7 @@ export default function App() {
 
   function handleRequestSavePartner() {
     if (status !== 'connected' || !partnerId) return;
-    socketRef.current?.emit('save-request');
+    socketRef.current?.emit('save-request', { requesterCode: recoveryKey });
     const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) => [
       ...prev,
@@ -807,14 +837,8 @@ export default function App() {
     socketRef.current?.emit('save-response', {
       toId: incomingSaveRequest.fromId,
       approved,
+      responderCode: recoveryKey,
     });
-    if (approved) {
-      const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setSavedPartners((prev) => {
-        if (prev.some((x) => x.id === incomingSaveRequest.fromId)) return prev;
-        return [{ id: incomingSaveRequest.fromId, savedAt: nowStr }, ...prev];
-      });
-    }
     setIncomingSaveRequest(null);
   }
 
@@ -828,7 +852,100 @@ export default function App() {
       <input ref={musicInputRef} type="file" accept="audio/*" onChange={handleSelectMusicFile} className="hidden" />
       <audio ref={musicAudioElRef} loop className="hidden" />
 
-      <header className="bg-slate-950 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs">
+      {/* Narigi tomondan saqlash so'rovi kelganda tasdiqlash oynasi */}
+      {incomingSaveRequest && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+          <div className="bg-slate-900 text-white border border-white/20 rounded-2xl p-4 max-w-sm w-full space-y-3 shadow-2xl text-xs sm:text-sm">
+            <div className="font-bold text-base">Saqlash so‘rovi</div>
+            <p className="text-slate-300 text-xs leading-relaxed">
+              Suhbatdosh sizni saqlamoqchi. Tasdiqlasangiz, ikkalangizda ham keyingi safar shu kod bilan ulanish uchun maxsus kod yaratiladi.
+            </p>
+            <div className="flex gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => handleRespondSaveRequest(false)}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Rad etish</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRespondSaveRequest(true)}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Saqlash</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kod orqali saqlangan suhbatdoshga ulanish oynasi */}
+      {showCodeConnect && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
+          <div className="bg-slate-900 text-white border border-white/20 rounded-2xl p-4 max-w-md w-full space-y-3 shadow-2xl text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-sm">Kod orqali ulanish</span>
+              <button
+                type="button"
+                onClick={() => setShowCodeConnect(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                placeholder="FC-XXXX-XXXX"
+                className="flex-1 bg-white/10 border border-white/20 rounded-lg px-3 py-2 text-white outline-none uppercase"
+              />
+              <button
+                type="button"
+                onClick={() => handleConnectBySavedCode(joinCodeInput)}
+                className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 font-semibold cursor-pointer"
+              >
+                Ulanish
+              </button>
+            </div>
+
+            {savedPartners.length > 0 && (
+              <div className="space-y-1.5 pt-1 max-h-44 overflow-y-auto">
+                <div className="text-slate-400 text-[11px]">Saqlangan kodlar:</div>
+                {savedPartners.map((item, idx) => (
+                  <div
+                    key={`${item.code || item.id}-${idx}`}
+                    className="flex items-center justify-between bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5"
+                  >
+                    <div>
+                      <div className="font-mono text-emerald-300 font-semibold">
+                        {item.code || item.id}
+                      </div>
+                      <div className="text-[10px] text-slate-400">{item.savedAt}</div>
+                    </div>
+                    {item.code && (
+                      <button
+                        type="button"
+                        onClick={() => handleConnectBySavedCode(item.code)}
+                        className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        Ulash
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <header className="bg-slate-950 text-white px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           <span className="font-bold text-sm">{t.brand}</span>
@@ -853,11 +970,20 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setShowCodeConnect(true)}
+            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Link2 className="w-3.5 h-3.5 text-sky-400" />
+            <span>Kod ({savedPartners.length})</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowAccountModal(true)}
             className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{t.accountKeyBtn} ({savedPartners.length})</span>
+            <span>{t.accountKeyBtn}</span>
           </button>
 
           <span className="bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full text-[11px] font-medium">
@@ -879,9 +1005,10 @@ export default function App() {
         </div>
       )}
 
+      {/* 2 ta katta oyna: Chapda suhbatdosh oynasi + 4 tugma, O'ngda sizning kamerangiz + chat */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="flex flex-col gap-2.5">
-          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[240px] sm:min-h-[380px] lg:flex-1">
+          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[270px] sm:min-h-[410px] lg:flex-1">
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -961,7 +1088,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleStartSearch}
-                className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <Search className="w-5 h-5" />
                 <span>{t.start}</span>
@@ -970,7 +1097,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <SkipForward className="w-5 h-5" />
                 <span>{t.next}</span>
@@ -981,7 +1108,7 @@ export default function App() {
               type="button"
               onClick={handleStop}
               disabled={status === 'idle'}
-              className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-white/40 cursor-pointer"
+              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-white/40 cursor-pointer"
             >
               <Square className="w-5 h-5" />
               <span>{t.stop}</span>
@@ -990,7 +1117,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleVoiceMuteForPeer}
-              className={`h-20 sm:h-28 rounded-2xl font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-2 text-center cursor-pointer ${
+              className={`h-24 sm:h-28 rounded-2xl font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-2 text-center cursor-pointer ${
                 voiceMutedForPeer
                   ? 'bg-rose-600 text-white border-rose-300'
                   : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
@@ -1006,7 +1133,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowMusicMenu((p) => !p)}
-              className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
+              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <Music className="w-5 h-5 text-emerald-600" />
               <span>{t.musicBtn}</span>
@@ -1016,7 +1143,7 @@ export default function App() {
             </button>
 
             {showMusicMenu && (
-              <div className="absolute bottom-24 sm:bottom-32 right-0 w-72 max-w-[92vw] rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
+              <div className="absolute bottom-28 sm:bottom-32 right-0 w-72 max-w-[92vw] rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
                 <div className="flex items-center justify-between font-semibold">
                   <span>{t.musicPanelTitle}</span>
                   <button
@@ -1072,7 +1199,7 @@ export default function App() {
             onMouseEnter={() => setCamHovered(true)}
             onMouseLeave={() => setCamHovered(false)}
             onClick={() => setCamHovered((prev) => !prev)}
-            className="relative h-56 sm:h-72 lg:flex-1 min-h-[230px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            className="relative h-64 sm:h-76 lg:flex-1 min-h-[250px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
@@ -1245,7 +1372,7 @@ export default function App() {
               )}
             </div>
 
-     <div
+            <div
               onClick={(e) => e.stopPropagation()}
               className={`absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 transition-opacity duration-200 ${
                 camHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
@@ -1334,7 +1461,7 @@ export default function App() {
           </div>
 
           {messages.length > 0 && (
-            <div className="max-h-40 sm:max-h-44 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
+            <div className="max-h-44 sm:max-h-52 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
               {messages.map((msg) => (
                 <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
                   <div
@@ -1377,7 +1504,7 @@ export default function App() {
             </div>
           )}
 
-          <form onSubmit={handleSendMessage} className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2">
+          <form onSubmit={handleSendMessage} className="relative px-3 py-2.5 bg-white border-t border-slate-200 flex items-center gap-2">
             <input
               ref={fileInputRef}
               type="file"
