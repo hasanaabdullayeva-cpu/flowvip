@@ -130,6 +130,7 @@ export default function App() {
   const partnerIdRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
   const pcReadyRef = useRef(null);
+  const [rtcDebug, setRtcDebug] = useState('');
   const chatEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const editInputRef = useRef(null);
@@ -460,6 +461,14 @@ export default function App() {
     pcRef.current = pc;
 
     const remoteStream = new MediaStream();
+    const dbg = (extra = '') =>
+      setRtcDebug(
+        `rol:${isInitiator ? 'A' : 'B'} lokal treklar:${localStream ? localStream.getTracks().length : 0} ice:${pc.iceConnectionState} conn:${pc.connectionState} sig:${pc.signalingState} ${extra}`
+      );
+    pc.oniceconnectionstatechange = () => { console.log('[RTC] ice', pc.iceConnectionState); dbg(); };
+    pc.onsignalingstatechange = () => { console.log('[RTC] sig', pc.signalingState); dbg(); };
+    pc.onicecandidateerror = (e) => console.log('[RTC] ice error', e.errorCode, e.errorText);
+    dbg('boshlandi');
 
     pc.ontrack = (event) => {
       if (!remoteStream.getTracks().includes(event.track)) {
@@ -471,6 +480,7 @@ export default function App() {
         el.play().catch(() => {});
       }
       setHasRemoteStream(true);
+      dbg(`ontrack:${event.track.kind}`);
     };
 
     pc.onicecandidate = (event) => {
@@ -1094,6 +1104,7 @@ export default function App() {
                     ? t.searchingDesc
                     : t.connectedDesc}
                 </p>
+                {rtcDebug && <p className="mt-2 text-[10px] text-amber-300 font-mono break-all">{rtcDebug}</p>}
                 <div className="mt-4 flex flex-wrap gap-2 justify-center">
                   <div className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <Smartphone className="w-4 h-4 text-emerald-400" />
