@@ -1044,12 +1044,12 @@ export default function App() {
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="flex flex-col gap-2.5">
           <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[270px] sm:min-h-[410px] lg:flex-1">
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
-            />
+   <video
+  ref={remoteVideoRef}
+  autoPlay
+  playsInline
+  className={`w-full h-full object-contain ${hasRemoteStream ? 'block' : 'hidden'}`}
+/>
 
             {status === 'connected' && peerStage && (
               <>
