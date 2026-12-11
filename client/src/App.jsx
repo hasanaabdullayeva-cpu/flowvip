@@ -396,8 +396,7 @@ export default function App() {
     setPeerStage(null);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
-
-  async function createPeerConnection(remoteId, isInitiator) {
+async function createPeerConnection(remoteId, isInitiator) {
     closePeerConnection();
     partnerIdRef.current = remoteId;
     setPartnerId(remoteId);
@@ -405,25 +404,11 @@ export default function App() {
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pcRef.current = pc;
 
-    const localStream = await ensureLocalMedia();
-    if (localStream) {
-      const micTrack = localStream.getAudioTracks()[0];
-      if (micTrack) {
-        micTrack.enabled = micEnabled && !voiceMutedForPeer;
-      }
-      localStream.getTracks().forEach((track) => {
-        if (track.kind === 'audio' && musicStreamTrackRef.current && activeMusic?.playing) {
-          pc.addTrack(musicStreamTrackRef.current, localStream);
-        } else {
-          pc.addTrack(track, localStream);
-        }
-      });
-    }
-
     pc.ontrack = (event) => {
       const [remoteStream] = event.streams;
       if (remoteStream && remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = remoteStream;
+        remoteVideoRef.current.play().catch(() => {});
         setHasRemoteStream(true);
       }
     };
@@ -438,12 +423,29 @@ export default function App() {
     };
 
     pc.onconnectionstatechange = () => {
-      if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+      if (pc.connectionState === 'connected') {
+        setHasRemoteStream(true);
+      } else if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
         setHasRemoteStream(false);
       }
     };
 
-    if (isInitiator) {
+    const localStream = await ensureLocalMedia();
+    if (localStream && pcRef.current === pc) {
+      const micTrack = localStream.getAudioTracks()[0];
+      if (micTrack) {
+        micTrack.enabled = micEnabled && !voiceMutedForPeer;
+      }
+      localStream.getTracks().forEach((track) => {
+        if (track.kind === 'audio' && musicStreamTrackRef.current && activeMusic?.playing) {
+          pc.addTrack(musicStreamTrackRef.current, localStream);
+        } else {
+          pc.addTrack(track, localStream);
+        }
+      });
+    }
+
+    if (isInitiator && pcRef.current === pc) {
       const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
       await pc.setLocalDescription(offer);
       socketRef.current?.emit('webrtc-signal', {
@@ -452,7 +454,6 @@ export default function App() {
       });
     }
   }
-
   useEffect(() => {
     const socket = io(SIGNALING_URL, { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
@@ -695,6 +696,9 @@ export default function App() {
         y: 22 + Math.floor(Math.random() * 48),
       },
     ]);
+  }
+  function removeStickerFromMyCam(stickerId) {
+    setMyStickers((prev) => prev.filter((st) => st.id !== stickerId));
   }
 
   function sendPayload(data) {
@@ -1034,22 +1038,37 @@ export default function App() {
               </div>
             )}
 
-            {myStickers.map((st) => (
+   {myStickers.map((st) => (
               <div
                 key={st.id}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  dragTargetRef.current = st.id;
-                }}
-                onTouchStart={(e) => {
-                  e.stopPropagation();
-                  dragTargetRef.current = st.id;
-                }}
                 style={{ left: `${st.x}%`, top: `${st.y}%` }}
-                className="absolute z-30 text-3xl sm:text-4xl cursor-grab active:cursor-grabbing -translate-x-1/2 -translate-y-1/2 drop-shadow-lg"
-                title={t.dragStickerHint}
+                className="absolute z-30 -translate-x-1/2 -translate-y-1/2 group select-none"
               >
-                {st.sticker}
+                <div
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    dragTargetRef.current = st.id;
+                  }}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    dragTargetRef.current = st.id;
+                  }}
+                  className="text-3xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
+                  title={t.dragStickerHint}
+                >
+                  {st.sticker}
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeStickerFromMyCam(st.id);
+                  }}
+                  className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] leading-none flex items-center justify-center shadow cursor-pointer"
+                  title={t.removeMediaHint}
+                >
+                  ×
+                </button>
               </div>
             ))}
 
@@ -1293,6 +1312,20 @@ export default function App() {
                 ))}
               </div>
             )}
+
+            {myStickers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMyStickers([]);
+                      setShowPicker(false);
+                    }}
+                    className="ml-1 px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 text-[10px] font-semibold cursor-pointer"
+                    title={t.removeMediaHint}
+                  >
+                    × All
+                  </button>
+                )}
 
             <button
               type="button"
