@@ -159,6 +159,24 @@ io.on('connection', (socket) => {
     io.to(partnerId).emit('screen-sticker', data);
   });
 
+  socket.on('live-edit-stage', (data) => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId || !data) return;
+    io.to(partnerId).emit('live-edit-stage', data);
+  });
+
+  socket.on('live-photo-stage', (data) => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId || !data) return;
+    io.to(partnerId).emit('live-photo-stage', data);
+  });
+
+  socket.on('live-music-stage', (data) => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId || !data) return;
+    io.to(partnerId).emit('live-music-stage', data);
+  });
+
   socket.on('save-request', () => {
     const partnerId = peers.get(socket.id);
     if (!partnerId) return;

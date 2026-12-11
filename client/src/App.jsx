@@ -22,10 +22,14 @@ import {
   BookmarkPlus,
   KeyRound,
   Layers,
+  Crown,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import FloatingMediaWidget from './components/FloatingMediaWidget';
 import AccountModal from './components/AccountModal';
+
+// Keyin odam ko'payganda true qilsangiz VIP cheklovlari faollashadi
+const VIP_MODE = false;
 
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL || 'http://localhost:3001';
@@ -69,7 +73,7 @@ export default function App() {
     }
   });
 
-  const [status, setStatus] = useState('idle'); // 'idle' | 'searching' | 'connected'
+  const [status, setStatus] = useState('idle');
   const [partnerId, setPartnerId] = useState(null);
   const [onlineCount, setOnlineCount] = useState(1);
   const [mediaMode, setMediaMode] = useState('av');
@@ -90,6 +94,9 @@ export default function App() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
   const [screenStickers, setScreenStickers] = useState([]);
+  const [photoStage, setPhotoStage] = useState(null);
+  const [editStage, setEditStage] = useState(null);
+  const [musicStage, setMusicStage] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
 
   const socketRef = useRef(null);
@@ -226,6 +233,9 @@ export default function App() {
 
     socket.on('matched', async ({ partnerId: pId, initiator }) => {
       setScreenStickers([]);
+      setPhotoStage(null);
+      setEditStage(null);
+      setMusicStage(null);
       setMessages([
         {
           id: Date.now(),
@@ -305,6 +315,18 @@ export default function App() {
         ...prev.slice(-11),
         { id: `${Date.now()}-${Math.random()}`, sticker, x, y },
       ]);
+    });
+
+    socket.on('live-edit-stage', (data) => {
+      setEditStage(data);
+    });
+
+    socket.on('live-photo-stage', (data) => {
+      setPhotoStage(data);
+    });
+
+    socket.on('live-music-stage', (data) => {
+      setMusicStage(data);
     });
 
     socket.on('save-request', ({ fromId }) => {
@@ -406,7 +428,6 @@ export default function App() {
   function handleFileAttach(e) {
     const file = e.target.files?.[0];
     if (!file || status !== 'connected') return;
-    // Brauzer qotmasligi uchun 12MB cheklov
     if (file.size > 12 * 1024 * 1024) {
       alert('Fayl hajmi 12MB dan kichik bo‘lishi kerak.');
       return;
@@ -476,16 +497,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans relative">
-      {/* Top navbar */}
       <header className="bg-slate-950 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           <span className="font-bold text-sm">{t.brand}</span>
           <span className="text-slate-400 hidden md:inline">• {t.subtitle}</span>
+          {VIP_MODE && (
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold inline-flex items-center gap-1">
+              <Crown className="w-3 h-3" /> VIP
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* 3 ta til tugmasi */}
           <div className="flex items-center bg-white/10 rounded-lg p-0.5">
             {['uz', 'ru', 'en'].map((code) => (
               <button
@@ -538,9 +562,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main split view */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* Left column */}
         <section className="flex flex-col gap-2.5">
           <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
             <video
@@ -550,7 +572,6 @@ export default function App() {
               className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
-            {/* Ekranga qo'yiladigan stikerlar */}
             {screenStickers.map((item) => (
               <div
                 key={item.id}
@@ -560,6 +581,35 @@ export default function App() {
                 {item.sticker}
               </div>
             ))}
+
+            {(photoStage?.active || editStage?.active || musicStage?.active) && (
+              <div className="absolute bottom-3 left-3 z-20 max-w-xs bg-black/75 backdrop-blur-md border border-white/20 rounded-xl p-2.5 text-white text-xs space-y-1.5 shadow-lg">
+                {photoStage?.active && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-sky-300 font-medium">
+                      Rasm ({photoStage.index + 1}/{photoStage.total}): {photoStage.name}
+                    </div>
+                    {photoStage.url && (
+                      <img
+                        src={photoStage.url}
+                        alt={photoStage.name}
+                        className="w-36 h-24 object-cover rounded-lg"
+                      />
+                    )}
+                  </div>
+                )}
+                {editStage?.active && (
+                  <div className="text-[11px] text-amber-300">
+                    Edit: {editStage.name} ({editStage.paused ? 'Pauza' : 'Ijro'})
+                  </div>
+                )}
+                {musicStage?.active && (
+                  <div className="text-[11px] text-emerald-300">
+                    ♪ {musicStage.title} ({musicStage.playing ? 'Ijro' : 'Pauza'})
+                  </div>
+                )}
+              </div>
+            )}
 
             {!hasRemoteStream && (
               <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10">
@@ -596,7 +646,6 @@ export default function App() {
             )}
           </div>
 
-          {/* 4 ta katta tugma */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {status === 'idle' ? (
               <button
@@ -656,7 +705,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* Right column */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
           <div className="relative h-60 sm:h-72 lg:flex-1 min-h-[240px] bg-[#5b5e62] flex items-center justify-center overflow-hidden">
             <video
@@ -675,7 +723,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Suhbatdoshni saqlash tugmasi (faqat ulanganda) */}
             {status === 'connected' && (
               <button
                 type="button"
@@ -740,7 +787,6 @@ export default function App() {
             <p className="leading-snug">{t.rulesText}</p>
           </div>
 
-          {/* Messages list (matn, rasm, video, musiqa, stiker + yuklab olish) */}
           {messages.length > 0 && (
             <div className="max-h-48 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
               {messages.map((msg) => (
@@ -789,7 +835,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Chat form */}
           <form onSubmit={handleSendMessage} className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2">
             <input
               ref={fileInputRef}
@@ -858,27 +903,30 @@ export default function App() {
         <FloatingMediaWidget
           t={t}
           onClose={() => setShowWidget(false)}
-          onShareEditVideo={({ name, paused }) =>
-            sendPayload({
-              kind: 'text',
-              text: `🎬 Edit (${name}) — ${paused ? 'Pauza' : 'Ijro etilmoqda'}`,
-            })
-          }
-          onSharePhoto={(photo) =>
-            sendPayload({
-              kind: 'image',
-              fileUrl: photo.url,
-              fileName: photo.name,
-              text: photo.name,
-            })
-          }
-          onPlaceScreenSticker={handlePlaceScreenSticker}
-          onShareMusic={({ title }) =>
-            sendPayload({
-              kind: 'text',
-              text: `🎵 Musiqa: ${title}`,
-            })
-          }
+          onSyncEditState={(data) => {
+            setEditStage(data);
+            if (status === 'connected') {
+              socketRef.current?.emit('live-edit-stage', data);
+            }
+          }}
+          onSyncPhotoOverlay={(data) => {
+            setPhotoStage(data);
+            if (status === 'connected') {
+              socketRef.current?.emit('live-photo-stage', {
+                active: data.active,
+                name: data.name,
+                index: data.index,
+                total: data.total,
+              });
+            }
+          }}
+          onPlaceSticker={handlePlaceScreenSticker}
+          onSyncMusicState={(data) => {
+            setMusicStage(data);
+            if (status === 'connected') {
+              socketRef.current?.emit('live-music-stage', data);
+            }
+          }}
         />
       )}
 

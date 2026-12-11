@@ -10,53 +10,38 @@ import {
   Pause,
   ChevronLeft,
   ChevronRight,
-  Send,
+  MonitorUp,
 } from 'lucide-react';
 
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️'];
 
 const PRESET_TRACKS = [
-  {
-    id: 'phonk-pulse',
-    title: 'Night Drive Bass (Synth)',
-    freq: 110,
-    type: 'sawtooth',
-  },
-  {
-    id: 'chill-lofi',
-    title: 'Midnight Calm (Soft)',
-    freq: 220,
-    type: 'sine',
-  },
-  {
-    id: 'hype-square',
-    title: 'Arena Pulse (Square)',
-    freq: 165,
-    type: 'square',
-  },
+  { id: 'phonk-pulse', title: 'Night Drive Bass', freq: 110, type: 'sawtooth' },
+  { id: 'chill-lofi', title: 'Midnight Calm', freq: 220, type: 'sine' },
+  { id: 'hype-square', title: 'Arena Pulse', freq: 165, type: 'square' },
 ];
 
 export default function FloatingMediaWidget({
   t,
   onClose,
-  onShareEditVideo,
-  onSharePhoto,
-  onPlaceScreenSticker,
-  onShareMusic,
+  onSyncEditState,
+  onSyncPhotoOverlay,
+  onPlaceSticker,
+  onSyncMusicState,
 }) {
-  const [tab, setTab] = useState('edit'); // 'edit' | 'photos' | 'sticker' | 'music'
-  const [pos, setPos] = useState({ x: 36, y: 90 });
+  const [tab, setTab] = useState('edit');
+  const [pos, setPos] = useState({ x: 32, y: 84 });
 
   // Maksimal 1 ta edit video
   const [editVideoUrl, setEditVideoUrl] = useState('');
   const [editVideoName, setEditVideoName] = useState('');
   const [isPlayingEdit, setIsPlayingEdit] = useState(false);
 
-  // Bir nechta rasm va almashtirish
+  // Bir nechta rasm
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
 
-  // Musiqa (fayl yoki o'rnatilgan ohang)
+  // Musiqa
   const [musicUrl, setMusicUrl] = useState('');
   const [musicTitle, setMusicTitle] = useState('');
   const [isPlayingMusic, setIsPlayingMusic] = useState(false);
@@ -72,7 +57,7 @@ export default function FloatingMediaWidget({
       if (!dragRef.current.active) return;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      const maxX = Math.max(8, window.innerWidth - 330);
+      const maxX = Math.max(8, window.innerWidth - 340);
       const maxY = Math.max(8, window.innerHeight - 260);
       setPos({
         x: Math.min(maxX, Math.max(8, clientX - dragRef.current.offsetX)),
@@ -110,7 +95,6 @@ export default function FloatingMediaWidget({
   function handleEditFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    // Maksimal 1 ta edit video: avvalgisini almashtiramiz
     const url = URL.createObjectURL(file);
     setEditVideoUrl(url);
     setEditVideoName(file.name);
@@ -118,6 +102,11 @@ export default function FloatingMediaWidget({
     setTimeout(() => {
       editVideoRef.current?.play().catch(() => {});
     }, 50);
+    onSyncEditState?.({
+      active: true,
+      name: file.name,
+      paused: false,
+    });
   }
 
   function toggleEditPlayback() {
@@ -126,9 +115,19 @@ export default function FloatingMediaWidget({
     if (vid.paused) {
       vid.play().catch(() => {});
       setIsPlayingEdit(true);
+      onSyncEditState?.({
+        active: true,
+        name: editVideoName || 'Edit Video',
+        paused: false,
+      });
     } else {
       vid.pause();
       setIsPlayingEdit(false);
+      onSyncEditState?.({
+        active: true,
+        name: editVideoName || 'Edit Video',
+        paused: true,
+      });
     }
   }
 
@@ -141,19 +140,26 @@ export default function FloatingMediaWidget({
     }));
     setPhotos(mapped);
     setPhotoIdx(0);
+    onSyncPhotoOverlay?.({
+      active: true,
+      name: mapped[0].name,
+      url: mapped[0].url,
+      index: 0,
+      total: mapped.length,
+    });
   }
 
-  function handleMusicFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    stopSynth();
-    const url = URL.createObjectURL(file);
-    setMusicUrl(url);
-    setMusicTitle(file.name);
-    setIsPlayingMusic(true);
-    setTimeout(() => {
-      audioRef.current?.play().catch(() => {});
-    }, 50);
+  function switchPhoto(nextIndex) {
+    if (!photos.length) return;
+    const normalized = (nextIndex + photos.length) % photos.length;
+    setPhotoIdx(normalized);
+    onSyncPhotoOverlay?.({
+      active: true,
+      name: photos[normalized].name,
+      url: photos[normalized].url,
+      index: normalized,
+      total: photos.length,
+    });
   }
 
   function stopSynth() {
@@ -172,33 +178,50 @@ export default function FloatingMediaWidget({
     }
   }
 
+  function handleMusicFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    stopSynth();
+    const url = URL.createObjectURL(file);
+    setMusicUrl(url);
+    setMusicTitle(file.name);
+    setIsPlayingMusic(true);
+    setTimeout(() => {
+      audioRef.current?.play().catch(() => {});
+    }, 50);
+    onSyncMusicState?.({
+      active: true,
+      title: file.name,
+      playing: true,
+    });
+  }
+
   function playPresetTrack(track) {
     setMusicUrl('');
     setMusicTitle(track.title);
     stopSynth();
 
-    const AudioContextClass =
-      window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
-      setIsPlayingMusic(true);
-      onShareMusic?.({ title: track.title });
-      return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      const ctx = new AudioContextClass();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = track.type;
+      osc.frequency.setValueAtTime(track.freq, ctx.currentTime);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      synthCtxRef.current = ctx;
+      synthOscRef.current = osc;
     }
 
-    const ctx = new AudioContextClass();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = track.type;
-    osc.frequency.setValueAtTime(track.freq, ctx.currentTime);
-    gain.gain.setValueAtTime(0.06, ctx.currentTime);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-
-    synthCtxRef.current = ctx;
-    synthOscRef.current = osc;
     setIsPlayingMusic(true);
-    onShareMusic?.({ title: track.title });
+    onSyncMusicState?.({
+      active: true,
+      title: track.title,
+      playing: true,
+    });
   }
 
   function toggleMusicPlayback() {
@@ -206,24 +229,27 @@ export default function FloatingMediaWidget({
       if (audioRef.current.paused) {
         audioRef.current.play().catch(() => {});
         setIsPlayingMusic(true);
+        onSyncMusicState?.({ active: true, title: musicTitle, playing: true });
       } else {
         audioRef.current.pause();
         setIsPlayingMusic(false);
+        onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
       }
       return;
     }
+
     if (isPlayingMusic) {
       stopSynth();
       setIsPlayingMusic(false);
+      onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
     } else if (musicTitle) {
-      playPresetTrack(PRESET_TRACKS[0]);
+      const found = PRESET_TRACKS.find((item) => item.title === musicTitle) || PRESET_TRACKS[0];
+      playPresetTrack(found);
     }
   }
 
   useEffect(() => {
-    return () => {
-      stopSynth();
-    };
+    return () => stopSynth();
   }, []);
 
   const currentPhoto = photos[photoIdx] || null;
@@ -233,7 +259,6 @@ export default function FloatingMediaWidget({
       style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
       className="fixed z-40 w-[320px] sm:w-[340px] rounded-2xl bg-slate-900/95 text-white border border-white/20 shadow-2xl backdrop-blur-md overflow-hidden select-none"
     >
-      {/* Sudrab ko'chiriladigan sarlavha */}
       <div
         onMouseDown={startDrag}
         onTouchStart={startDrag}
@@ -253,7 +278,6 @@ export default function FloatingMediaWidget({
         </button>
       </div>
 
-      {/* Tablar */}
       <div className="grid grid-cols-4 border-b border-white/10 text-[11px]">
         <button
           type="button"
@@ -297,7 +321,6 @@ export default function FloatingMediaWidget({
         </button>
       </div>
 
-      {/* Mazmun */}
       <div className="p-3 space-y-2.5 text-xs">
         {tab === 'edit' && (
           <div className="space-y-2">
@@ -315,8 +338,6 @@ export default function FloatingMediaWidget({
                   src={editVideoUrl}
                   playsInline
                   loop
-                  onPlay={() => setIsPlayingEdit(true)}
-                  onPause={() => setIsPlayingEdit(false)}
                   className="w-full h-36 object-cover rounded-xl bg-black"
                 />
                 <div className="flex items-center justify-between gap-2">
@@ -331,15 +352,16 @@ export default function FloatingMediaWidget({
                   <button
                     type="button"
                     onClick={() =>
-                      onShareEditVideo?.({
+                      onSyncEditState?.({
+                        active: true,
                         name: editVideoName || 'Edit Video',
                         paused: !isPlayingEdit,
                       })
                     }
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Chatga yuborish</span>
+                    <MonitorUp className="w-3.5 h-3.5" />
+                    <span>Narigi ekranga ulash</span>
                   </button>
                 </div>
               </div>
@@ -370,9 +392,7 @@ export default function FloatingMediaWidget({
                 <div className="flex items-center justify-between gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setPhotoIdx((i) => (i - 1 + photos.length) % photos.length)
-                    }
+                    onClick={() => switchPhoto(photoIdx - 1)}
                     className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -383,18 +403,11 @@ export default function FloatingMediaWidget({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPhotoIdx((i) => (i + 1) % photos.length)}
+                    onClick={() => switchPhoto(photoIdx + 1)}
                     className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>{t.nextPhoto}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onSharePhoto?.(currentPhoto)}
-                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -412,7 +425,7 @@ export default function FloatingMediaWidget({
               <button
                 key={st}
                 type="button"
-                onClick={() => onPlaceScreenSticker?.(st)}
+                onClick={() => onPlaceSticker?.(st)}
                 className="h-12 rounded-xl bg-white/10 hover:bg-white/20 text-2xl flex items-center justify-center transition cursor-pointer"
               >
                 {st}
@@ -436,9 +449,12 @@ export default function FloatingMediaWidget({
                 controls
                 onPlay={() => {
                   setIsPlayingMusic(true);
-                  onShareMusic?.({ title: musicTitle || 'Audio Track' });
+                  onSyncMusicState?.({ active: true, title: musicTitle, playing: true });
                 }}
-                onPause={() => setIsPlayingMusic(false)}
+                onPause={() => {
+                  setIsPlayingMusic(false);
+                  onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
+                }}
                 className="w-full h-8"
               />
             )}
