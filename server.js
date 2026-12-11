@@ -12,17 +12,15 @@ const io = new Server(server, {
     origin: '*',
     methods: ['GET', 'POST'],
   },
+  maxHttpBufferSize: 15 * 1024 * 1024,
 });
 
 app.get('/', (req, res) => {
   res.json({ status: 'ok', service: 'FlowVIP Hybrid Chatroulette Server' });
 });
 
-// socket.id -> { region, gender }
 const userPrefs = new Map();
-// navbatdagi foydalanuvchilar ID ro'yxati
 let waitingQueue = [];
-// socket.id -> partnerSocket.id
 const peers = new Map();
 
 function removeFromQueue(socketId) {
@@ -40,21 +38,13 @@ function pairUsers(socketA, socketB) {
 function findMatchFor(socket, prefs) {
   removeFromQueue(socket.id);
 
-  if (prefs && (prefs.region || prefs.gender)) {
-    userPrefs.set(socket.id, {
-      region: prefs.region || 'Barcha davlatlar',
-      gender: prefs.gender || 'Ko‘rsatilmagan',
-    });
-  } else if (!userPrefs.has(socket.id)) {
-    userPrefs.set(socket.id, {
-      region: 'Barcha davlatlar',
-      gender: 'Ko‘rsatilmagan',
-    });
-  }
+  userPrefs.set(socket.id, {
+    region: prefs?.region || 'Barcha davlatlar',
+    gender: prefs?.gender || 'Ko‘rsatilmagan',
+  });
 
   const myPrefs = userPrefs.get(socket.id);
 
-  // Avval davlat/jins bo'yicha mos keladigan nomzodni qidiramiz
   let matchedIndex = -1;
   for (let i = 0; i < waitingQueue.length; i++) {
     const candidateId = waitingQueue[i];
@@ -86,14 +76,11 @@ function findMatchFor(socket, prefs) {
     }
   }
 
-  // Agar qat'iy filtr bo'yicha topilmasa, birinchi bo'sh foydalanuvchiga ulaymiz (kutib qolmaslik uchun)
   if (matchedIndex === -1) {
     matchedIndex = waitingQueue.findIndex((candidateId) => {
       if (candidateId === socket.id) return false;
       const candidateSocket = io.sockets.sockets.get(candidateId);
-      return Boolean(
-        candidateSocket && candidateSocket.connected && !peers.has(candidateId)
-      );
+      return Boolean(candidateSocket && candidateSocket.connected && !peers.has(candidateId));
     });
   }
 
@@ -160,19 +147,30 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chat-message', ({ text }) => {
+  socket.on('chat-message', (payload) => {
     const partnerId = peers.get(socket.id);
-    if (!partnerId || typeof text !== 'string') return;
+    if (!partnerId || !payload) return;
+    io.to(partnerId).emit('chat-message', payload);
+  });
 
-    const cleanText = text.trim().slice(0, 500);
-    if (!cleanText) return;
+  socket.on('screen-sticker', (data) => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId || !data) return;
+    io.to(partnerId).emit('screen-sticker', data);
+  });
 
-    io.to(partnerId).emit('chat-message', {
-      text: cleanText,
-      time: new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+  socket.on('save-request', () => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId) return;
+    io.to(partnerId).emit('save-request', { fromId: socket.id });
+  });
+
+  socket.on('save-response', ({ toId, approved }) => {
+    const target = toId || peers.get(socket.id);
+    if (!target) return;
+    io.to(target).emit('save-response', {
+      approved: Boolean(approved),
+      partnerId: socket.id,
     });
   });
 
