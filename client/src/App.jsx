@@ -10,6 +10,7 @@ import {
   Send,
   Search,
   Maximize2,
+  Minimize2,
   SlidersHorizontal,
   Sparkles,
   Smartphone,
@@ -93,6 +94,7 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [camHovered, setCamHovered] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
@@ -101,11 +103,12 @@ export default function App() {
   const [myEdit, setMyEdit] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
-  const [mediaOverlayPos, setMediaOverlayPos] = useState({ x: 16, y: 16 });
+  const [mediaOverlayPos, setMediaOverlayPos] = useState({ x: 14, y: 54 });
   const [myStickers, setMyStickers] = useState([]);
   const [activeMusic, setActiveMusic] = useState(null);
   const [peerStage, setPeerStage] = useState(null);
 
+  const rootRef = useRef(null);
   const socketRef = useRef(null);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
@@ -129,6 +132,7 @@ export default function App() {
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   const currentPhoto = photos[photoIdx] || null;
+  const shouldHideOverlayByDefault = status === 'connected' && messages.length > 0 && !showSettings;
 
   const myStageRef = useRef({
     editName: null,
@@ -170,6 +174,32 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
+    function onFsChange() {
+      setFullscreen(Boolean(document.fullscreenElement));
+    }
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  async function handleToggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        const target = rootRef.current || document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+          setFullscreen(true);
+          return;
+        }
+      } else if (document.exitFullscreen) {
+        await document.exitFullscreen();
+        setFullscreen(false);
+        return;
+      }
+    } catch {}
+    setFullscreen((prev) => !prev);
+  }
+
+  useEffect(() => {
     function handleMove(e) {
       if (!dragTargetRef.current || !localCamBoxRef.current) return;
       const rect = localCamBoxRef.current.getBoundingClientRect();
@@ -177,8 +207,10 @@ export default function App() {
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
       if (dragTargetRef.current === 'mediaBox') {
-        const maxX = Math.max(8, rect.width - 210);
-        const maxY = Math.max(8, rect.height - 150);
+        const boxW = Math.min(208, rect.width - 16);
+        const boxH = 148;
+        const maxX = Math.max(8, rect.width - boxW);
+        const maxY = Math.max(8, rect.height - boxH);
         setMediaOverlayPos({
           x: Math.min(maxX, Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
           y: Math.min(maxY, Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
@@ -251,7 +283,10 @@ export default function App() {
       setMediaNotice('');
       setCamEnabled(true);
       setMicEnabled(true);
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
+      }
       return stream;
     } catch {
       setMediaMode('text-only');
@@ -396,7 +431,8 @@ export default function App() {
     setPeerStage(null);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
-async function createPeerConnection(remoteId, isInitiator) {
+
+  async function createPeerConnection(remoteId, isInitiator) {
     closePeerConnection();
     partnerIdRef.current = remoteId;
     setPartnerId(remoteId);
@@ -405,9 +441,9 @@ async function createPeerConnection(remoteId, isInitiator) {
     pcRef.current = pc;
 
     pc.ontrack = (event) => {
-      const [remoteStream] = event.streams;
-      if (remoteStream && remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream;
+      const stream = event.streams?.[0] || new MediaStream([event.track]);
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = stream;
         remoteVideoRef.current.play().catch(() => {});
         setHasRemoteStream(true);
       }
@@ -425,6 +461,9 @@ async function createPeerConnection(remoteId, isInitiator) {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         setHasRemoteStream(true);
+        if (remoteVideoRef.current?.srcObject) {
+          remoteVideoRef.current.play().catch(() => {});
+        }
       } else if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
         setHasRemoteStream(false);
       }
@@ -454,6 +493,7 @@ async function createPeerConnection(remoteId, isInitiator) {
       });
     }
   }
+
   useEffect(() => {
     const socket = io(SIGNALING_URL, { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
@@ -581,8 +621,13 @@ async function createPeerConnection(remoteId, isInitiator) {
   useEffect(() => {
     if (localVideoRef.current && localStreamRef.current) {
       localVideoRef.current.srcObject = localStreamRef.current;
+      localVideoRef.current.play().catch(() => {});
     }
   }, [status, mediaMode]);
+
+  useEffect(() => {
+    ensureLocalMedia();
+  }, []);
 
   async function handleStartSearch() {
     await ensureLocalMedia();
@@ -697,6 +742,7 @@ async function createPeerConnection(remoteId, isInitiator) {
       },
     ]);
   }
+
   function removeStickerFromMyCam(stickerId) {
     setMyStickers((prev) => prev.filter((st) => st.id !== stickerId));
   }
@@ -773,7 +819,10 @@ async function createPeerConnection(remoteId, isInitiator) {
   }
 
   return (
-    <div className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans relative">
+    <div
+      ref={rootRef}
+      className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans relative"
+    >
       <input ref={editInputRef} type="file" accept="video/*" onChange={handleSelectEdit} className="hidden" />
       <input ref={photosInputRef} type="file" accept="image/*" multiple onChange={handleSelectPhotos} className="hidden" />
       <input ref={musicInputRef} type="file" accept="audio/*" onChange={handleSelectMusicFile} className="hidden" />
@@ -786,7 +835,7 @@ async function createPeerConnection(remoteId, isInitiator) {
           <span className="text-slate-400 hidden md:inline">• {t.subtitle}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <div className="flex items-center bg-white/10 rounded-lg p-0.5">
             {['uz', 'ru', 'en'].map((code) => (
               <button
@@ -832,7 +881,7 @@ async function createPeerConnection(remoteId, isInitiator) {
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
         <section className="flex flex-col gap-2.5">
-          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
+          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[240px] sm:min-h-[380px] lg:flex-1">
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -873,32 +922,32 @@ async function createPeerConnection(remoteId, isInitiator) {
             )}
 
             {!hasRemoteStream && (
-              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10">
-                <div className="w-20 h-20 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-3 shadow-md">
+              <div className="px-4 sm:px-6 py-6 sm:py-8 text-center max-w-md flex flex-col items-center z-10">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-3 shadow-md">
                   {status === 'searching' ? (
-                    <Search className="w-9 h-9 text-emerald-400 animate-pulse" />
+                    <Search className="w-8 h-8 sm:w-9 sm:h-9 text-emerald-400 animate-pulse" />
                   ) : (
-                    <Sparkles className="w-9 h-9 text-white" />
+                    <Sparkles className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
                   )}
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">{t.brand}</h1>
+                <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">{t.brand}</h1>
                 <div className="mt-2 inline-flex items-center gap-2 text-xs sm:text-sm text-slate-200 bg-black/20 px-3 py-1 rounded-full border border-white/10">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                   <span>{t.onlineUsers(onlineCount)}</span>
                 </div>
-                <p className="mt-3 text-xs text-slate-300 max-w-xs leading-relaxed">
+                <p className="mt-2.5 text-xs text-slate-300 max-w-xs leading-relaxed">
                   {status === 'idle'
                     ? t.idleDesc
                     : status === 'searching'
                     ? t.searchingDesc
                     : t.connectedDesc}
                 </p>
-                <div className="mt-5 flex gap-2 justify-center">
-                  <div className="px-3.5 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-2">
+                <div className="mt-4 flex flex-wrap gap-2 justify-center">
+                  <div className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <Smartphone className="w-4 h-4 text-emerald-400" />
                     <span>Web & Mobile</span>
                   </div>
-                  <div className="px-3.5 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-2">
+                  <div className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-sky-400" />
                     <span>UZ / RU / EN</span>
                   </div>
@@ -907,12 +956,12 @@ async function createPeerConnection(remoteId, isInitiator) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 relative">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 relative">
             {status === 'idle' ? (
               <button
                 type="button"
                 onClick={handleStartSearch}
-                className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <Search className="w-5 h-5" />
                 <span>{t.start}</span>
@@ -921,7 +970,7 @@ async function createPeerConnection(remoteId, isInitiator) {
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <SkipForward className="w-5 h-5" />
                 <span>{t.next}</span>
@@ -932,7 +981,7 @@ async function createPeerConnection(remoteId, isInitiator) {
               type="button"
               onClick={handleStop}
               disabled={status === 'idle'}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-lg flex flex-col items-center justify-center gap-1.5 shadow-md border border-white/40 cursor-pointer"
+              className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-base sm:text-lg flex flex-col items-center justify-center gap-1 sm:gap-1.5 shadow-md border border-white/40 cursor-pointer"
             >
               <Square className="w-5 h-5" />
               <span>{t.stop}</span>
@@ -941,7 +990,7 @@ async function createPeerConnection(remoteId, isInitiator) {
             <button
               type="button"
               onClick={toggleVoiceMuteForPeer}
-              className={`h-24 sm:h-28 rounded-2xl font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border cursor-pointer ${
+              className={`h-20 sm:h-28 rounded-2xl font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-2 text-center cursor-pointer ${
                 voiceMutedForPeer
                   ? 'bg-rose-600 text-white border-rose-300'
                   : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
@@ -949,7 +998,7 @@ async function createPeerConnection(remoteId, isInitiator) {
             >
               {voiceMutedForPeer ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5 text-blue-600" />}
               <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
-              <span className="text-[11px] opacity-75">
+              <span className="text-[10px] sm:text-[11px] opacity-75">
                 {voiceMutedForPeer ? t.voiceMutedHint : t.voiceActiveHint}
               </span>
             </button>
@@ -957,17 +1006,17 @@ async function createPeerConnection(remoteId, isInitiator) {
             <button
               type="button"
               onClick={() => setShowMusicMenu((p) => !p)}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 cursor-pointer"
+              className="h-20 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <Music className="w-5 h-5 text-emerald-600" />
               <span>{t.musicBtn}</span>
-              <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
+              <span className="text-[10px] sm:text-[11px] text-slate-500 truncate max-w-[120px]">
                 {activeMusic ? activeMusic.title : t.musicDefaultHint}
               </span>
             </button>
 
             {showMusicMenu && (
-              <div className="absolute bottom-32 right-0 w-72 rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
+              <div className="absolute bottom-24 sm:bottom-32 right-0 w-72 max-w-[92vw] rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
                 <div className="flex items-center justify-between font-semibold">
                   <span>{t.musicPanelTitle}</span>
                   <button
@@ -1020,7 +1069,10 @@ async function createPeerConnection(remoteId, isInitiator) {
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
           <div
             ref={localCamBoxRef}
-            className="relative h-60 sm:h-72 lg:flex-1 min-h-[250px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            onMouseEnter={() => setCamHovered(true)}
+            onMouseLeave={() => setCamHovered(false)}
+            onClick={() => setCamHovered((prev) => !prev)}
+            className="relative h-56 sm:h-72 lg:flex-1 min-h-[230px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
@@ -1038,7 +1090,7 @@ async function createPeerConnection(remoteId, isInitiator) {
               </div>
             )}
 
-   {myStickers.map((st) => (
+            {myStickers.map((st) => (
               <div
                 key={st.id}
                 style={{ left: `${st.x}%`, top: `${st.y}%` }}
@@ -1076,8 +1128,9 @@ async function createPeerConnection(remoteId, isInitiator) {
               <div
                 onMouseDown={startDragMediaBox}
                 onTouchStart={startDragMediaBox}
+                onClick={(e) => e.stopPropagation()}
                 style={{ left: `${mediaOverlayPos.x}px`, top: `${mediaOverlayPos.y}px` }}
-                className="absolute z-30 w-48 sm:w-52 rounded-xl bg-slate-950/90 text-white border border-white/30 shadow-2xl p-1.5 cursor-grab active:cursor-grabbing"
+                className="absolute z-30 w-44 sm:w-52 rounded-xl bg-slate-950/90 text-white border border-white/30 shadow-2xl p-1.5 cursor-grab active:cursor-grabbing"
               >
                 <div className="flex items-center justify-between text-[10px] text-slate-300 px-1 pb-1">
                   <span className="truncate font-medium">
@@ -1106,7 +1159,7 @@ async function createPeerConnection(remoteId, isInitiator) {
                       playsInline
                       loop
                       muted={myEdit.muted}
-                      className="w-full max-h-32 object-contain rounded-lg bg-black"
+                      className="w-full max-h-28 sm:max-h-32 object-contain rounded-lg bg-black"
                     />
                     <div className="grid grid-cols-2 gap-1 text-[10px]">
                       <button
@@ -1139,7 +1192,7 @@ async function createPeerConnection(remoteId, isInitiator) {
                       <img
                         src={currentPhoto.url}
                         alt={currentPhoto.name}
-                        className="w-full max-h-32 object-contain rounded-lg bg-black"
+                        className="w-full max-h-28 sm:max-h-32 object-contain rounded-lg bg-black"
                       />
                       {photos.length > 1 && (
                         <button
@@ -1160,11 +1213,14 @@ async function createPeerConnection(remoteId, isInitiator) {
               </div>
             )}
 
-            <div className="absolute top-3 left-3 z-30 flex flex-wrap gap-1.5">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-2.5 left-2.5 z-30 flex flex-wrap gap-1.5"
+            >
               <button
                 type="button"
                 onClick={() => editInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg bg-black/65 hover:bg-black/85 text-white text-[11px] sm:text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
               >
                 <Film className="w-3.5 h-3.5 text-amber-300" />
                 <span>{t.editBtn}</span>
@@ -1172,7 +1228,7 @@ async function createPeerConnection(remoteId, isInitiator) {
               <button
                 type="button"
                 onClick={() => photosInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
+                className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg bg-black/65 hover:bg-black/85 text-white text-[11px] sm:text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
               >
                 <ImageIcon className="w-3.5 h-3.5 text-sky-300" />
                 <span>{t.photosBtn}</span>
@@ -1181,7 +1237,7 @@ async function createPeerConnection(remoteId, isInitiator) {
                 <button
                   type="button"
                   onClick={handleRequestSavePartner}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <BookmarkPlus className="w-3.5 h-3.5" />
                   <span>{t.savePartner}</span>
@@ -1189,19 +1245,28 @@ async function createPeerConnection(remoteId, isInitiator) {
               )}
             </div>
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 z-10 pointer-events-none">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 pointer-events-none transition-opacity duration-200 ${
+                shouldHideOverlayByDefault && !camHovered ? 'opacity-0' : 'opacity-100'
+              }`}
+            >
               <button
                 type="button"
-                onClick={() => setFullscreen((p) => !p)}
-                className="pointer-events-auto w-44 py-2 rounded-md bg-black/45 hover:bg-black/65 text-white text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                onClick={handleToggleFullscreen}
+                className={`${
+                  shouldHideOverlayByDefault && !camHovered ? 'pointer-events-none' : 'pointer-events-auto'
+                } w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer`}
               >
-                <Maximize2 className="w-4 h-4" />
+                {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 <span>{fullscreen ? t.exitFullscreen : t.fullscreen}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowSettings((p) => !p)}
-                className="pointer-events-auto w-44 py-2 rounded-md bg-black/45 hover:bg-black/65 text-white text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer"
+                className={`${
+                  shouldHideOverlayByDefault && !camHovered ? 'pointer-events-none' : 'pointer-events-auto'
+                } w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer`}
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 <span>{t.settings}</span>
@@ -1210,14 +1275,14 @@ async function createPeerConnection(remoteId, isInitiator) {
           </div>
 
           {showSettings && (
-            <div className="px-3 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-xs">
+            <div className="px-3 py-2 bg-slate-100 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-slate-700">{t.settings}</span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={toggleCamera}
                   disabled={mediaMode !== 'av'}
-                  className="px-2.5 py-1 rounded bg-slate-800 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white text-[11px] flex items-center gap-1 cursor-pointer"
                 >
                   {camEnabled ? <Video className="w-3.5 h-3.5 text-emerald-400" /> : <VideoOff className="w-3.5 h-3.5 text-rose-400" />}
                   <span>{camEnabled ? t.camOn : t.camOffShort}</span>
@@ -1226,11 +1291,41 @@ async function createPeerConnection(remoteId, isInitiator) {
                   type="button"
                   onClick={toggleMic}
                   disabled={mediaMode !== 'av'}
-                  className="px-2.5 py-1 rounded bg-slate-800 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white text-[11px] flex items-center gap-1 cursor-pointer"
                 >
                   {micEnabled ? <Mic className="w-3.5 h-3.5 text-emerald-400" /> : <MicOff className="w-3.5 h-3.5 text-rose-400" />}
                   <span>{micEnabled ? t.micOn : t.micOffShort}</span>
                 </button>
+                {myEdit && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={toggleEditPlay}
+                      className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                      <span>{myEdit.paused ? t.play : t.pause}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleEditMute}
+                      className="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                    >
+                      {myEdit.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                      <span>{myEdit.muted ? t.mediaSoundOff : t.mediaSoundOn}</span>
+                    </button>
+                  </>
+                )}
+                {photos.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => switchPhoto(1)}
+                    className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                    <span>{t.nextPhotoBtn} ({photoIdx + 1}/{photos.length})</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1243,7 +1338,7 @@ async function createPeerConnection(remoteId, isInitiator) {
           </div>
 
           {messages.length > 0 && (
-            <div className="max-h-44 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
+            <div className="max-h-40 sm:max-h-44 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
               {messages.map((msg) => (
                 <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
                   <div
@@ -1310,10 +1405,7 @@ async function createPeerConnection(remoteId, isInitiator) {
                     {st}
                   </button>
                 ))}
-              </div>
-            )}
-
-            {myStickers.length > 0 && (
+                {myStickers.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1326,6 +1418,8 @@ async function createPeerConnection(remoteId, isInitiator) {
                     × All
                   </button>
                 )}
+              </div>
+            )}
 
             <button
               type="button"
