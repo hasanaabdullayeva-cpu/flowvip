@@ -98,19 +98,12 @@ export default function App() {
   const [showPicker, setShowPicker] = useState(false);
   const [showMusicMenu, setShowMusicMenu] = useState(false);
 
-  // Sizning yuzingiz oynasida (localCamBox) saqlanib, sudraladigan 1 ta edit video va rasmlar
-  const [myEdit, setMyEdit] = useState(null); // { url, name, paused, muted }
-  const [photos, setPhotos] = useState([]); // [{ name, url }]
+  const [myEdit, setMyEdit] = useState(null);
+  const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [mediaOverlayPos, setMediaOverlayPos] = useState({ x: 16, y: 16 });
-
-  // Sizning yuzingiz oynasida xohlagan joyga yurguzib qo'yiladigan stikerlar
-  const [myStickers, setMyStickers] = useState([]); // [{ id, sticker, x, y }]
-
-  // Musiqa holati (narigi tomonga eshittirish uchun)
-  const [activeMusic, setActiveMusic] = useState(null); // { title, playing }
-
-  // Suhbatdosh ulanishi bilanoq ko'rinadigan ma'lumotlar
+  const [myStickers, setMyStickers] = useState([]);
+  const [activeMusic, setActiveMusic] = useState(null);
   const [peerStage, setPeerStage] = useState(null);
 
   const socketRef = useRef(null);
@@ -132,7 +125,7 @@ export default function App() {
   const musicStreamTrackRef = useRef(null);
   const synthRef = useRef({ ctx: null, osc: null, dest: null });
 
-  const dragTargetRef = useRef(null); // 'mediaBox' | stickerId
+  const dragTargetRef = useRef(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   const currentPhoto = photos[photoIdx] || null;
@@ -176,7 +169,6 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Yuzingiz ko'rinadigan kamera oynasi ichida rasm/edit ramkani va stikerlarni sudrash
   useEffect(() => {
     function handleMove(e) {
       if (!dragTargetRef.current || !localCamBoxRef.current) return;
@@ -268,7 +260,6 @@ export default function App() {
     }
   }
 
-  // WebRTC audio trekni musiqa yoki mikrofonga ulash
   async function attachAudioTrackToPeer(newAudioTrack) {
     const pc = pcRef.current;
     if (!pc || !newAudioTrack) return;
@@ -631,7 +622,6 @@ export default function App() {
     setMicEnabled(nextMic);
   }
 
-  // Narigi tomonga ovoz eshitilmasligi uchun ovoz o'chirgich
   function toggleVoiceMuteForPeer() {
     const nextMuted = !voiceMutedForPeer;
     setVoiceMutedForPeer(nextMuted);
@@ -644,7 +634,6 @@ export default function App() {
     }
   }
 
-  // Maksimal 1 ta edit video tanlash (yuzingiz oynasida tushadi)
   function handleSelectEdit(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -679,7 +668,6 @@ export default function App() {
     });
   }
 
-  // Bir nechta rasm tanlash va almashtirish (yuzingiz oynasida tushadi)
   function handleSelectPhotos(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -697,7 +685,6 @@ export default function App() {
     setPhotoIdx((prev) => (prev + delta + photos.length) % photos.length);
   }
 
-  // Stikerlarni yuzingiz oynasiga qo'shish (keyin xohlagan joyga yurguzish mumkin)
   function addStickerToMyCam(sticker) {
     setMyStickers((prev) => [
       ...prev.slice(-11),
@@ -733,7 +720,7 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file || status !== 'connected') return;
     if (file.size > 12 * 1024 * 1024) {
-      alert('Fayl hajmi 12MB dan kichik bo‘lishi kerak.');
+      alert(t.fileSizeLimit);
       return;
     }
     const reader = new FileReader();
@@ -840,7 +827,6 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* CHAP USTUN: Suhbatdosh oynasi + 4 ta katta tugma */}
         <section className="flex flex-col gap-2.5">
           <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
             <video
@@ -866,12 +852,12 @@ export default function App() {
                   <div className="absolute bottom-3 left-3 z-20 bg-black/75 border border-white/20 rounded-xl px-3 py-2 text-xs space-y-1">
                     {peerStage.editName && (
                       <div className="text-amber-300">
-                        Edit: {peerStage.editName} ({peerStage.editPaused ? 'Pauza' : 'Ijro'})
+                        {t.editBtn}: {peerStage.editName} ({peerStage.editPaused ? t.pause : t.play})
                       </div>
                     )}
                     {peerStage.photoName && (
                       <div className="text-sky-300">
-                        Rasm ({(peerStage.photoIndex ?? 0) + 1}/{peerStage.photoTotal || 1}): {peerStage.photoName}
+                        {t.photosBtn} ({(peerStage.photoIndex ?? 0) + 1}/{peerStage.photoTotal || 1}): {peerStage.photoName}
                       </div>
                     )}
                     {peerStage.musicTitle && (
@@ -917,7 +903,6 @@ export default function App() {
             )}
           </div>
 
-          {/* 4 ta pastki tugma: Start/Next, Stop, Ovoz o'chirgich, Musiqa */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 relative">
             {status === 'idle' ? (
               <button
@@ -949,7 +934,6 @@ export default function App() {
               <span>{t.stop}</span>
             </button>
 
-            {/* Ovoz o'chirgich: narigi tomonga ovoz eshitilmasligi uchun */}
             <button
               type="button"
               onClick={toggleVoiceMuteForPeer}
@@ -960,35 +944,34 @@ export default function App() {
               }`}
             >
               {voiceMutedForPeer ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5 text-blue-600" />}
-              <span>{voiceMutedForPeer ? 'Ovoz O‘chirilgan' : 'Ovoz O‘chirgich'}</span>
+              <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
               <span className="text-[11px] opacity-75">
-                {voiceMutedForPeer ? 'Narigi tomonga bormaydi' : 'Faol'}
+                {voiceMutedForPeer ? t.voiceMutedHint : t.voiceActiveHint}
               </span>
             </button>
 
-            {/* Narigi tomonga musiqa qo'yib berish */}
             <button
               type="button"
               onClick={() => setShowMusicMenu((p) => !p)}
               className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 cursor-pointer"
             >
               <Music className="w-5 h-5 text-emerald-600" />
-              <span>Musiqa</span>
+              <span>{t.musicBtn}</span>
               <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
-                {activeMusic ? activeMusic.title : 'Eshittirish'}
+                {activeMusic ? activeMusic.title : t.musicDefaultHint}
               </span>
             </button>
 
             {showMusicMenu && (
               <div className="absolute bottom-32 right-0 w-72 rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
                 <div className="flex items-center justify-between font-semibold">
-                  <span>Narigi tomonga musiqa</span>
+                  <span>{t.musicPanelTitle}</span>
                   <button
                     type="button"
                     onClick={() => musicInputRef.current?.click()}
                     className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-[11px] cursor-pointer"
                   >
-                    Fayl tanlash
+                    {t.musicChooseFile}
                   </button>
                 </div>
                 <div className="space-y-1">
@@ -1030,7 +1013,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* O'NG USTUN: Yuzingiz ko'rinadigan kamera oynasi (rasm, 1 edit video, stikerlar shu yerda) + chat */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
           <div
             ref={localCamBoxRef}
@@ -1052,7 +1034,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Yuzingiz oynasida yurguzib/surib qo'yiladigan stikerlar */}
             {myStickers.map((st) => (
               <div
                 key={st.id}
@@ -1066,13 +1047,12 @@ export default function App() {
                 }}
                 style={{ left: `${st.x}%`, top: `${st.y}%` }}
                 className="absolute z-30 text-3xl sm:text-4xl cursor-grab active:cursor-grabbing -translate-x-1/2 -translate-y-1/2 drop-shadow-lg"
-                title="Surib joylashtiring"
+                title={t.dragStickerHint}
               >
                 {st.sticker}
               </div>
             ))}
 
-            {/* Yuzingiz oynasida saqlanadigan va sudraladigan 1 ta edit video yoki rasm + kichkina boshqaruv */}
             {(myEdit || currentPhoto) && (
               <div
                 onMouseDown={startDragMediaBox}
@@ -1093,6 +1073,7 @@ export default function App() {
                       setPhotoIdx(0);
                     }}
                     className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                    title={t.removeMediaHint}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -1129,7 +1110,7 @@ export default function App() {
                         className="py-1 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         {myEdit.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                        <span>{myEdit.muted ? 'Ovoz O‘ch' : 'Ovoz Yon'}</span>
+                        <span>{myEdit.muted ? t.mediaSoundOff : t.mediaSoundOn}</span>
                       </button>
                     </div>
                   </div>
@@ -1150,7 +1131,7 @@ export default function App() {
                           }}
                           className="w-full py-1 rounded bg-white/15 hover:bg-white/25 text-[10px] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
-                          <span>Keyingi rasm ({photoIdx + 1}/{photos.length})</span>
+                          <span>{t.nextPhotoBtn} ({photoIdx + 1}/{photos.length})</span>
                           <ChevronRight className="w-3 h-3" />
                         </button>
                       )}
@@ -1160,7 +1141,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Yuzingiz oynasidagi tezkor tugmalar: Edit (Max 1), Rasmlar */}
             <div className="absolute top-3 left-3 z-30 flex flex-wrap gap-1.5">
               <button
                 type="button"
@@ -1168,7 +1148,7 @@ export default function App() {
                 className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
               >
                 <Film className="w-3.5 h-3.5 text-amber-300" />
-                <span>Edit (Max 1)</span>
+                <span>{t.editBtn}</span>
               </button>
               <button
                 type="button"
@@ -1176,7 +1156,7 @@ export default function App() {
                 className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
               >
                 <ImageIcon className="w-3.5 h-3.5 text-sky-300" />
-                <span>Rasmlar</span>
+                <span>{t.photosBtn}</span>
               </button>
               {status === 'connected' && (
                 <button
@@ -1243,7 +1223,6 @@ export default function App() {
             <p className="leading-snug">{t.rulesText}</p>
           </div>
 
-          {/* Matnli chat xabarlari (faqat xabar/fayl yuborilganda) */}
           {messages.length > 0 && (
             <div className="max-h-44 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
               {messages.map((msg) => (
@@ -1288,7 +1267,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Chat form + stikerlar (yuzingiz oynasiga qo'yiladi va suriladi) */}
           <form onSubmit={handleSendMessage} className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2">
             <input
               ref={fileInputRef}
