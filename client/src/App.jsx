@@ -1245,18 +1245,16 @@ export default function App() {
               )}
             </div>
 
-            <div
+     <div
               onClick={(e) => e.stopPropagation()}
-              className={`absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 pointer-events-none transition-opacity duration-200 ${
-                shouldHideOverlayByDefault && !camHovered ? 'opacity-0' : 'opacity-100'
+              className={`absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 transition-opacity duration-200 ${
+                camHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
               }`}
             >
               <button
                 type="button"
                 onClick={handleToggleFullscreen}
-                className={`${
-                  shouldHideOverlayByDefault && !camHovered ? 'pointer-events-none' : 'pointer-events-auto'
-                } w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer`}
+                className="w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 <span>{fullscreen ? t.exitFullscreen : t.fullscreen}</span>
@@ -1264,9 +1262,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowSettings((p) => !p)}
-                className={`${
-                  shouldHideOverlayByDefault && !camHovered ? 'pointer-events-none' : 'pointer-events-auto'
-                } w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer`}
+                className="w-36 sm:w-44 py-1.5 sm:py-2 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-[2px] inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 <span>{t.settings}</span>
