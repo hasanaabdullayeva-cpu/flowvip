@@ -22,14 +22,10 @@ import {
   BookmarkPlus,
   KeyRound,
   Layers,
-  Crown,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import FloatingMediaWidget from './components/FloatingMediaWidget';
 import AccountModal from './components/AccountModal';
-
-// Keyin odam ko'payganda true qilsangiz VIP cheklovlari faollashadi
-const VIP_MODE = false;
 
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL || 'http://localhost:3001';
@@ -93,11 +89,15 @@ export default function App() {
   const [showWidget, setShowWidget] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
-  const [screenStickers, setScreenStickers] = useState([]);
-  const [photoStage, setPhotoStage] = useState(null);
-  const [editStage, setEditStage] = useState(null);
-  const [musicStage, setMusicStage] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
+
+  // Sizning yuzingiz oynasida tayyor turadigan narsalar (odam ulanishini kutmaydi)
+  const [myEdit, setMyEdit] = useState(null); // { url, name, paused }
+  const [myPhoto, setMyPhoto] = useState(null); // { url, name, index, total }
+  const [myStickers, setMyStickers] = useState([]); // [{ id, sticker, x, y }]
+
+  // Suhbatdoshga ulanish bilanoq ko'rinadigan narsalar
+  const [peerStage, setPeerStage] = useState(null); // { editName, editPaused, photoName, photoIndex, photoTotal, stickers }
 
   const socketRef = useRef(null);
   const localVideoRef = useRef(null);
@@ -108,6 +108,29 @@ export default function App() {
   const pendingCandidatesRef = useRef([]);
   const chatEndRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  const myStageRef = useRef({
+    editName: null,
+    editPaused: false,
+    photoName: null,
+    photoIndex: 0,
+    photoTotal: 0,
+    stickers: [],
+  });
+
+  useEffect(() => {
+    myStageRef.current = {
+      editName: myEdit?.name || null,
+      editPaused: Boolean(myEdit?.paused),
+      photoName: myPhoto?.name || null,
+      photoIndex: myPhoto?.index ?? 0,
+      photoTotal: myPhoto?.total ?? 0,
+      stickers: myStickers,
+    };
+    if (status === 'connected' && socketRef.current) {
+      socketRef.current.emit('stage-sync', myStageRef.current);
+    }
+  }, [myEdit, myPhoto, myStickers, status]);
 
   useEffect(() => {
     localStorage.setItem('flowvip_lang', lang);
@@ -172,6 +195,7 @@ export default function App() {
     setPartnerId(null);
     pendingCandidatesRef.current = [];
     setHasRemoteStream(false);
+    setPeerStage(null);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
 
@@ -232,10 +256,6 @@ export default function App() {
     });
 
     socket.on('matched', async ({ partnerId: pId, initiator }) => {
-      setScreenStickers([]);
-      setPhotoStage(null);
-      setEditStage(null);
-      setMusicStage(null);
       setMessages([
         {
           id: Date.now(),
@@ -245,7 +265,15 @@ export default function App() {
         },
       ]);
       setStatus('connected');
+
+      // Ulanish bilanoq sizning yuzingiz oynasidagi tayyor narsalar narigi tomonga yuboriladi
+      socket.emit('stage-sync', myStageRef.current);
+
       await createPeerConnection(pId, initiator);
+    });
+
+    socket.on('stage-sync', (stageData) => {
+      setPeerStage(stageData || null);
     });
 
     socket.on('partner-left', () => {
@@ -308,25 +336,6 @@ export default function App() {
           ...payload,
         },
       ]);
-    });
-
-    socket.on('screen-sticker', ({ sticker, x, y }) => {
-      setScreenStickers((prev) => [
-        ...prev.slice(-11),
-        { id: `${Date.now()}-${Math.random()}`, sticker, x, y },
-      ]);
-    });
-
-    socket.on('live-edit-stage', (data) => {
-      setEditStage(data);
-    });
-
-    socket.on('live-photo-stage', (data) => {
-      setPhotoStage(data);
-    });
-
-    socket.on('live-music-stage', (data) => {
-      setMusicStage(data);
     });
 
     socket.on('save-request', ({ fromId }) => {
@@ -457,16 +466,19 @@ export default function App() {
     setShowPicker(false);
   }
 
-  function handlePlaceScreenSticker(sticker) {
-    const x = 18 + Math.floor(Math.random() * 64);
-    const y = 18 + Math.floor(Math.random() * 60);
-    setScreenStickers((prev) => [
+  function handleAddMySticker(sticker) {
+    const x = 14 + Math.floor(Math.random() * 68);
+    const y = 14 + Math.floor(Math.random() * 64);
+    setMyStickers((prev) => [
       ...prev.slice(-11),
       { id: `${Date.now()}-${Math.random()}`, sticker, x, y },
     ]);
-    if (status === 'connected') {
-      socketRef.current?.emit('screen-sticker', { sticker, x, y });
-    }
+  }
+
+  function handleClearMyStage() {
+    setMyEdit(null);
+    setMyPhoto(null);
+    setMyStickers([]);
   }
 
   function handleRequestSavePartner() {
@@ -502,11 +514,6 @@ export default function App() {
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           <span className="font-bold text-sm">{t.brand}</span>
           <span className="text-slate-400 hidden md:inline">• {t.subtitle}</span>
-          {VIP_MODE && (
-            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold inline-flex items-center gap-1">
-              <Crown className="w-3 h-3" /> VIP
-            </span>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -563,6 +570,7 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {/* CHAP OYNA: Suhbatdosh + suhbatdosh ulanishi bilanoq ko'rinadigan elementlar */}
         <section className="flex flex-col gap-2.5">
           <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
             <video
@@ -572,43 +580,33 @@ export default function App() {
               className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
-            {screenStickers.map((item) => (
-              <div
-                key={item.id}
-                style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                className="absolute z-20 text-3xl sm:text-4xl pointer-events-none drop-shadow-lg"
-              >
-                {item.sticker}
-              </div>
-            ))}
+            {status === 'connected' && peerStage && (
+              <>
+                {(peerStage.stickers || []).map((st) => (
+                  <div
+                    key={st.id}
+                    style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                    className="absolute z-20 text-3xl sm:text-4xl pointer-events-none drop-shadow-lg"
+                  >
+                    {st.sticker}
+                  </div>
+                ))}
 
-            {(photoStage?.active || editStage?.active || musicStage?.active) && (
-              <div className="absolute bottom-3 left-3 z-20 max-w-xs bg-black/75 backdrop-blur-md border border-white/20 rounded-xl p-2.5 text-white text-xs space-y-1.5 shadow-lg">
-                {photoStage?.active && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] text-sky-300 font-medium">
-                      Rasm ({photoStage.index + 1}/{photoStage.total}): {photoStage.name}
-                    </div>
-                    {photoStage.url && (
-                      <img
-                        src={photoStage.url}
-                        alt={photoStage.name}
-                        className="w-36 h-24 object-cover rounded-lg"
-                      />
+                {(peerStage.editName || peerStage.photoName) && (
+                  <div className="absolute bottom-3 left-3 z-20 bg-black/75 border border-white/20 rounded-xl px-3 py-2 text-xs space-y-1">
+                    {peerStage.editName && (
+                      <div className="text-amber-300">
+                        Edit: {peerStage.editName} ({peerStage.editPaused ? 'Pauza' : 'Ijro'})
+                      </div>
+                    )}
+                    {peerStage.photoName && (
+                      <div className="text-sky-300">
+                        Rasm ({(peerStage.photoIndex ?? 0) + 1}/{peerStage.photoTotal || 1}): {peerStage.photoName}
+                      </div>
                     )}
                   </div>
                 )}
-                {editStage?.active && (
-                  <div className="text-[11px] text-amber-300">
-                    Edit: {editStage.name} ({editStage.paused ? 'Pauza' : 'Ijro'})
-                  </div>
-                )}
-                {musicStage?.active && (
-                  <div className="text-[11px] text-emerald-300">
-                    ♪ {musicStage.title} ({musicStage.playing ? 'Ijro' : 'Pauza'})
-                  </div>
-                )}
-              </div>
+              </>
             )}
 
             {!hasRemoteStream && (
@@ -705,6 +703,7 @@ export default function App() {
           </div>
         </section>
 
+        {/* O'NG OYNA: Sizning yuzingiz oynasi — rasm, edit va stikerlar shu yerda saqlanib tayyor turadi */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
           <div className="relative h-60 sm:h-72 lg:flex-1 min-h-[240px] bg-[#5b5e62] flex items-center justify-center overflow-hidden">
             <video
@@ -714,6 +713,7 @@ export default function App() {
               muted
               className={`w-full h-full object-cover scale-x-[-1] ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
             />
+
             {(mediaMode !== 'av' || !camEnabled) && (
               <div className="text-center text-zinc-200 px-4">
                 <VideoOff className="w-8 h-8 mx-auto mb-1.5 text-zinc-300" />
@@ -723,11 +723,43 @@ export default function App() {
               </div>
             )}
 
+            {/* Sizning yuzingiz oynasida tayyor turgan rasm */}
+            {myPhoto?.url && (
+              <img
+                src={myPhoto.url}
+                alt={myPhoto.name}
+                className="absolute bottom-3 left-3 z-20 w-28 h-20 object-cover rounded-lg border-2 border-white/70 shadow-lg"
+              />
+            )}
+
+            {/* Sizning yuzingiz oynasida tayyor turgan 1 ta edit video */}
+            {myEdit?.url && (
+              <video
+                src={myEdit.url}
+                autoPlay={!myEdit.paused}
+                muted
+                loop
+                playsInline
+                className="absolute bottom-3 right-3 z-20 w-32 h-20 object-cover rounded-lg border-2 border-amber-300/80 shadow-lg bg-black"
+              />
+            )}
+
+            {/* Sizning yuzingiz oynasida saqlangan stikerlar */}
+            {myStickers.map((st) => (
+              <div
+                key={st.id}
+                style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                className="absolute z-20 text-3xl pointer-events-none drop-shadow-lg"
+              >
+                {st.sticker}
+              </div>
+            ))}
+
             {status === 'connected' && (
               <button
                 type="button"
                 onClick={handleRequestSavePartner}
-                className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow cursor-pointer"
+                className="absolute top-3 left-3 z-30 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow cursor-pointer"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
                 <span>{t.savePartner}</span>
@@ -903,30 +935,10 @@ export default function App() {
         <FloatingMediaWidget
           t={t}
           onClose={() => setShowWidget(false)}
-          onSyncEditState={(data) => {
-            setEditStage(data);
-            if (status === 'connected') {
-              socketRef.current?.emit('live-edit-stage', data);
-            }
-          }}
-          onSyncPhotoOverlay={(data) => {
-            setPhotoStage(data);
-            if (status === 'connected') {
-              socketRef.current?.emit('live-photo-stage', {
-                active: data.active,
-                name: data.name,
-                index: data.index,
-                total: data.total,
-              });
-            }
-          }}
-          onPlaceSticker={handlePlaceScreenSticker}
-          onSyncMusicState={(data) => {
-            setMusicStage(data);
-            if (status === 'connected') {
-              socketRef.current?.emit('live-music-stage', data);
-            }
-          }}
+          onSetMyEdit={setMyEdit}
+          onSetMyPhoto={setMyPhoto}
+          onAddMySticker={handleAddMySticker}
+          onClearMyStage={handleClearMyStage}
         />
       )}
 

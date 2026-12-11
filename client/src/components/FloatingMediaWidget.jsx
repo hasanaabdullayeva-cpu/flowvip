@@ -5,31 +5,24 @@ import {
   Film,
   Image as ImageIcon,
   Sparkles,
-  Music,
   Play,
   Pause,
   ChevronLeft,
   ChevronRight,
-  MonitorUp,
+  Trash2,
 } from 'lucide-react';
 
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️'];
 
-const PRESET_TRACKS = [
-  { id: 'phonk-pulse', title: 'Night Drive Bass', freq: 110, type: 'sawtooth' },
-  { id: 'chill-lofi', title: 'Midnight Calm', freq: 220, type: 'sine' },
-  { id: 'hype-square', title: 'Arena Pulse', freq: 165, type: 'square' },
-];
-
 export default function FloatingMediaWidget({
   t,
   onClose,
-  onSyncEditState,
-  onSyncPhotoOverlay,
-  onPlaceSticker,
-  onSyncMusicState,
+  onSetMyEdit,
+  onSetMyPhoto,
+  onAddMySticker,
+  onClearMyStage,
 }) {
-  const [tab, setTab] = useState('edit');
+  const [tab, setTab] = useState('edit'); // 'edit' | 'photos' | 'sticker'
   const [pos, setPos] = useState({ x: 32, y: 84 });
 
   // Maksimal 1 ta edit video
@@ -41,16 +34,8 @@ export default function FloatingMediaWidget({
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
 
-  // Musiqa
-  const [musicUrl, setMusicUrl] = useState('');
-  const [musicTitle, setMusicTitle] = useState('');
-  const [isPlayingMusic, setIsPlayingMusic] = useState(false);
-
   const dragRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
   const editVideoRef = useRef(null);
-  const audioRef = useRef(null);
-  const synthCtxRef = useRef(null);
-  const synthOscRef = useRef(null);
 
   useEffect(() => {
     function handleMove(e) {
@@ -102,8 +87,9 @@ export default function FloatingMediaWidget({
     setTimeout(() => {
       editVideoRef.current?.play().catch(() => {});
     }, 50);
-    onSyncEditState?.({
-      active: true,
+
+    onSetMyEdit?.({
+      url,
       name: file.name,
       paused: false,
     });
@@ -115,16 +101,16 @@ export default function FloatingMediaWidget({
     if (vid.paused) {
       vid.play().catch(() => {});
       setIsPlayingEdit(true);
-      onSyncEditState?.({
-        active: true,
+      onSetMyEdit?.({
+        url: editVideoUrl,
         name: editVideoName || 'Edit Video',
         paused: false,
       });
     } else {
       vid.pause();
       setIsPlayingEdit(false);
-      onSyncEditState?.({
-        active: true,
+      onSetMyEdit?.({
+        url: editVideoUrl,
         name: editVideoName || 'Edit Video',
         paused: true,
       });
@@ -140,10 +126,8 @@ export default function FloatingMediaWidget({
     }));
     setPhotos(mapped);
     setPhotoIdx(0);
-    onSyncPhotoOverlay?.({
-      active: true,
-      name: mapped[0].name,
-      url: mapped[0].url,
+    onSetMyPhoto?.({
+      ...mapped[0],
       index: 0,
       total: mapped.length,
     });
@@ -153,104 +137,12 @@ export default function FloatingMediaWidget({
     if (!photos.length) return;
     const normalized = (nextIndex + photos.length) % photos.length;
     setPhotoIdx(normalized);
-    onSyncPhotoOverlay?.({
-      active: true,
-      name: photos[normalized].name,
-      url: photos[normalized].url,
+    onSetMyPhoto?.({
+      ...photos[normalized],
       index: normalized,
       total: photos.length,
     });
   }
-
-  function stopSynth() {
-    if (synthOscRef.current) {
-      try {
-        synthOscRef.current.stop();
-        synthOscRef.current.disconnect();
-      } catch {}
-      synthOscRef.current = null;
-    }
-    if (synthCtxRef.current) {
-      try {
-        synthCtxRef.current.close();
-      } catch {}
-      synthCtxRef.current = null;
-    }
-  }
-
-  function handleMusicFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    stopSynth();
-    const url = URL.createObjectURL(file);
-    setMusicUrl(url);
-    setMusicTitle(file.name);
-    setIsPlayingMusic(true);
-    setTimeout(() => {
-      audioRef.current?.play().catch(() => {});
-    }, 50);
-    onSyncMusicState?.({
-      active: true,
-      title: file.name,
-      playing: true,
-    });
-  }
-
-  function playPresetTrack(track) {
-    setMusicUrl('');
-    setMusicTitle(track.title);
-    stopSynth();
-
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass) {
-      const ctx = new AudioContextClass();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = track.type;
-      osc.frequency.setValueAtTime(track.freq, ctx.currentTime);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      synthCtxRef.current = ctx;
-      synthOscRef.current = osc;
-    }
-
-    setIsPlayingMusic(true);
-    onSyncMusicState?.({
-      active: true,
-      title: track.title,
-      playing: true,
-    });
-  }
-
-  function toggleMusicPlayback() {
-    if (musicUrl && audioRef.current) {
-      if (audioRef.current.paused) {
-        audioRef.current.play().catch(() => {});
-        setIsPlayingMusic(true);
-        onSyncMusicState?.({ active: true, title: musicTitle, playing: true });
-      } else {
-        audioRef.current.pause();
-        setIsPlayingMusic(false);
-        onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
-      }
-      return;
-    }
-
-    if (isPlayingMusic) {
-      stopSynth();
-      setIsPlayingMusic(false);
-      onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
-    } else if (musicTitle) {
-      const found = PRESET_TRACKS.find((item) => item.title === musicTitle) || PRESET_TRACKS[0];
-      playPresetTrack(found);
-    }
-  }
-
-  useEffect(() => {
-    return () => stopSynth();
-  }, []);
 
   const currentPhoto = photos[photoIdx] || null;
 
@@ -268,17 +160,27 @@ export default function FloatingMediaWidget({
           <GripHorizontal className="w-4 h-4 text-slate-400" />
           <span>{t.widgetTitle}</span>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
-          title={t.close}
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onClearMyStage}
+            className="text-rose-300 hover:text-rose-200 p-0.5 cursor-pointer"
+            title="Oynani tozalash"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
+            title={t.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-4 border-b border-white/10 text-[11px]">
+      <div className="grid grid-cols-3 border-b border-white/10 text-[11px]">
         <button
           type="button"
           onClick={() => setTab('edit')}
@@ -309,16 +211,6 @@ export default function FloatingMediaWidget({
           <Sparkles className="w-3.5 h-3.5" />
           <span>{t.stickerTab}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setTab('music')}
-          className={`py-2 flex flex-col items-center gap-0.5 cursor-pointer ${
-            tab === 'music' ? 'bg-blue-600 text-white font-semibold' : 'text-slate-300 hover:bg-white/5'
-          }`}
-        >
-          <Music className="w-3.5 h-3.5" />
-          <span>{t.musicTab}</span>
-        </button>
       </div>
 
       <div className="p-3 space-y-2.5 text-xs">
@@ -340,7 +232,10 @@ export default function FloatingMediaWidget({
                   loop
                   className="w-full h-36 object-cover rounded-xl bg-black"
                 />
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="truncate text-[11px] text-slate-300 max-w-[180px]">
+                    {editVideoName}
+                  </span>
                   <button
                     type="button"
                     onClick={toggleEditPlayback}
@@ -348,20 +243,6 @@ export default function FloatingMediaWidget({
                   >
                     {isPlayingEdit ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                     <span>{isPlayingEdit ? t.pause : t.play}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSyncEditState?.({
-                        active: true,
-                        name: editVideoName || 'Edit Video',
-                        paused: !isPlayingEdit,
-                      })
-                    }
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <MonitorUp className="w-3.5 h-3.5" />
-                    <span>Narigi ekranga ulash</span>
                   </button>
                 </div>
               </div>
@@ -389,11 +270,11 @@ export default function FloatingMediaWidget({
                   alt={currentPhoto.name}
                   className="w-full h-36 object-cover rounded-xl bg-black"
                 />
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => switchPhoto(photoIdx - 1)}
-                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>{t.prevPhoto}</span>
@@ -404,7 +285,7 @@ export default function FloatingMediaWidget({
                   <button
                     type="button"
                     onClick={() => switchPhoto(photoIdx + 1)}
-                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>{t.nextPhoto}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -425,66 +306,12 @@ export default function FloatingMediaWidget({
               <button
                 key={st}
                 type="button"
-                onClick={() => onPlaceSticker?.(st)}
+                onClick={() => onAddMySticker?.(st)}
                 className="h-12 rounded-xl bg-white/10 hover:bg-white/20 text-2xl flex items-center justify-center transition cursor-pointer"
               >
                 {st}
               </button>
             ))}
-          </div>
-        )}
-
-        {tab === 'music' && (
-          <div className="space-y-2">
-            <input
-              type="file"
-              accept="audio/*"
-              onChange={handleMusicFileChange}
-              className="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white file:cursor-pointer"
-            />
-            {musicUrl && (
-              <audio
-                ref={audioRef}
-                src={musicUrl}
-                controls
-                onPlay={() => {
-                  setIsPlayingMusic(true);
-                  onSyncMusicState?.({ active: true, title: musicTitle, playing: true });
-                }}
-                onPause={() => {
-                  setIsPlayingMusic(false);
-                  onSyncMusicState?.({ active: true, title: musicTitle, playing: false });
-                }}
-                className="w-full h-8"
-              />
-            )}
-            <div className="space-y-1">
-              {PRESET_TRACKS.map((tr) => (
-                <button
-                  key={tr.id}
-                  type="button"
-                  onClick={() => playPresetTrack(tr)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-between text-left cursor-pointer"
-                >
-                  <span className="truncate">{tr.title}</span>
-                  <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                </button>
-              ))}
-            </div>
-            {musicTitle && (
-              <div className="flex items-center justify-between pt-1 border-t border-white/10">
-                <span className="truncate text-[11px] text-emerald-300">
-                  ♪ {musicTitle}
-                </span>
-                <button
-                  type="button"
-                  onClick={toggleMusicPlayback}
-                  className="px-2 py-1 rounded bg-white/15 text-[11px] cursor-pointer"
-                >
-                  {isPlayingMusic ? t.pause : t.play}
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>

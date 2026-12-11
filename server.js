@@ -122,6 +122,12 @@ io.on('connection', (socket) => {
   });
   io.emit('online-count', io.engine.clientsCount);
 
+  socket.on('stage-sync', (stageData) => {
+    const partnerId = peers.get(socket.id);
+    if (!partnerId) return;
+    io.to(partnerId).emit('stage-sync', stageData || null);
+  });
+
   socket.on('find-partner', (prefs) => {
     unpairUser(socket.id, true);
     findMatchFor(socket, prefs);
