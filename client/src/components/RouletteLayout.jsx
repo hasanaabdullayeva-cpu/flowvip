@@ -13,7 +13,7 @@ import {
   Minimize2,
   SlidersHorizontal,
   Sparkles,
-  Smartphone,
+  UserCheck,
 } from 'lucide-react';
 import ActionControls from './ActionControls';
 
@@ -57,22 +57,24 @@ export default function RouletteView({
 
   return (
     <div className="min-h-screen bg-[#b8cce0] text-slate-900 flex flex-col">
-      {/* Yuqori ixcham panel */}
-      <header className="bg-slate-950 text-white px-4 py-2 flex items-center justify-between gap-3 border-b border-white/10">
+      {/* Yuqori panel */}
+      <header className="bg-slate-950 text-white px-4 py-2.5 flex items-center justify-between gap-3 border-b border-white/10">
         <div className="flex items-center gap-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          <span className="font-bold text-sm tracking-tight">FlowVIP</span>
+          <span className="font-bold text-sm sm:text-base tracking-tight">
+            FlowVIP
+          </span>
           <span className="hidden sm:inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300">
-            {mediaMode === 'av' ? 'Video + Matn' : 'Gibrid Matn'}
+            {mediaMode === 'av' ? 'Dual Cam + Chat' : 'Gibrid Matn'}
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 text-xs">
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm">
           <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1 rounded-full">
             <Users className="w-3.5 h-3.5 text-emerald-400" />
             <span>{onlineCount} online</span>
           </span>
-          <span className="text-slate-300">
+          <span className="text-slate-300 text-xs">
             {status === 'idle' && 'Tayyor'}
             {status === 'searching' && 'Qidirilmoqda...'}
             {status === 'connected' && 'Ulangan'}
@@ -81,30 +83,53 @@ export default function RouletteView({
       </header>
 
       {mediaNotice && (
-        <div className="bg-amber-950 text-amber-200 px-4 py-1.5 text-xs flex items-center justify-between gap-2">
+        <div className="bg-amber-950 text-amber-200 px-4 py-2 text-xs flex items-center justify-between gap-2">
           <span>{mediaNotice}</span>
           <button
             type="button"
             onClick={onCheckMedia}
             className="underline font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
-            <RefreshCw className="w-3 h-3" />
+            <RefreshCw className="w-3.5 h-3.5" />
             Tekshirish
           </button>
         </div>
       )}
 
-      {/* Skrinshotdagi 2 ustunli asosiy maydon */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto p-2.5 sm:p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* CHAP USTUN: Katta suhbatdosh oynasi + Ostida katta tugmalar */}
-        <section className="lg:col-span-6 flex flex-col gap-3">
+      {/* Asosiy sahna: 2 ta katta video oyna + tugmalar + jonli chat */}
+      <main className="flex-1 w-full max-w-[1480px] mx-auto p-2.5 sm:p-4 flex flex-col gap-3">
+        {/* 2 TA KATTA VIDEO OYNA */}
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* 1-KATTA OYNA: Suhbatdosh */}
           <div
-            className={`relative bg-[radial-gradient(circle_at_top,#3f444b,#181a1f_70%)] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-lg flex items-center justify-center ${
+            className={`relative bg-[radial-gradient(circle_at_top,#3f444b,#181a1f_70%)] text-white rounded-2xl overflow-hidden border-2 border-slate-900/15 shadow-lg flex items-center justify-center ${
               fullscreenRemote
                 ? 'fixed inset-3 z-50'
-                : 'min-h-[290px] sm:min-h-[410px] flex-1'
+                : 'h-[280px] sm:h-[380px] lg:h-[430px]'
             }`}
           >
+            <span className="absolute top-3 left-3 z-10 text-xs font-semibold bg-black/55 backdrop-blur-xs px-3 py-1 rounded-full border border-white/15">
+              Suhbatdosh
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setFullscreenRemote((prev) => !prev)}
+              className="absolute top-3 right-3 z-10 bg-black/55 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-xl border border-white/15 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {fullscreenRemote ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>Kichraytirish</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>To‘liq ekran</span>
+                </>
+              )}
+            </button>
+
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -115,111 +140,52 @@ export default function RouletteView({
             />
 
             {!hasRemoteStream && (
-              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center">
-                <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3 shadow-inner">
+              <div className="px-6 py-6 text-center max-w-sm flex flex-col items-center">
+                <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3">
                   {status === 'searching' ? (
-                    <Search className="w-8 h-8 text-emerald-400 animate-pulse" />
+                    <Search className="w-7 h-7 text-emerald-400 animate-pulse" />
                   ) : (
-                    <Sparkles className="w-8 h-8 text-white" />
+                    <Sparkles className="w-7 h-7 text-white" />
                   )}
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
                   FlowVIP
-                </h1>
+                </h2>
 
-                <div className="mt-2 inline-flex items-center gap-2 text-xs sm:text-sm text-slate-200 bg-black/30 px-3.5 py-1 rounded-full border border-white/10">
+                <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-slate-200 bg-black/30 px-3 py-1 rounded-full border border-white/10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <span>{onlineCount} foydalanuvchi onlayn</span>
                 </div>
 
-                <p className="mt-3.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p className="mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {status === 'idle' &&
-                    'Suhbatni boshlash uchun pastdagi «Start» tugmasini bosing. Kamera ishlamasa ham chat orqali yozishishingiz mumkin.'}
+                    'Suhbatni boshlash uchun «Start» tugmasini bosing. Kamera bo‘lmasa ham chat ishlaydi.'}
                   {status === 'searching' &&
-                    'Tasodifiy suhbatdosh qidirilmoqda...'}
+                    'Yangi suhbatdosh qidirilmoqda...'}
                   {status === 'connected' &&
                     'Suhbatdosh bilan bog‘landingiz. Video kutilmoqda yoki chatdan yozing.'}
                 </p>
-
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  <span className="px-3.5 py-2 rounded-xl bg-black/65 border border-white/15 text-xs font-medium inline-flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                    Web & Mobile
-                  </span>
-                  <span className="px-3.5 py-2 rounded-xl bg-black/65 border border-white/15 text-xs font-medium inline-flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
-                    Hybrid Chat
-                  </span>
-                </div>
               </div>
-            )}
-
-            {fullscreenRemote && (
-              <button
-                type="button"
-                onClick={() => setFullscreenRemote(false)}
-                className="absolute top-4 right-4 bg-black/70 hover:bg-black/85 text-white text-xs px-3.5 py-2 rounded-xl border border-white/20 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Kichraytirish</span>
-              </button>
             )}
           </div>
 
-          <ActionControls
-            status={status}
-            region={region}
-            genderFilter={genderFilter}
-            onStart={onStartSearch}
-            onNext={onNext}
-            onStop={onStop}
-            onCycleRegion={cycleRegion}
-            onCycleGender={cycleGender}
-            onToggleSettings={() => setShowSettings((prev) => !prev)}
-          />
+          {/* 2-KATTA OYNA: Sizning kamerangiz */}
+          <div className="relative h-[280px] sm:h-[380px] lg:h-[430px] bg-[radial-gradient(circle_at_top,#4b525c,#1e2228_75%)] text-white rounded-2xl overflow-hidden border-2 border-blue-500/40 shadow-lg flex items-center justify-center">
+            <span className="absolute top-3 left-3 z-10 text-xs font-semibold bg-blue-600/85 backdrop-blur-xs px-3 py-1 rounded-full border border-white/20 inline-flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Sizning kamerangiz</span>
+            </span>
 
-          {showSettings && (
-            <div className="bg-white/95 rounded-2xl p-3 border border-white shadow flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-              <span className="font-medium text-slate-700">
-                Kamera va mikrofon sozlamalari
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleCamera}
-                  disabled={mediaMode !== 'av'}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {camEnabled ? (
-                    <Video className="w-4 h-4 text-emerald-400" />
-                  ) : (
-                    <VideoOff className="w-4 h-4 text-rose-400" />
-                  )}
-                  <span>{camEnabled ? 'Kamera: Yon' : 'Kamera: O‘ch'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleMic}
-                  disabled={mediaMode !== 'av'}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {micEnabled ? (
-                    <Mic className="w-4 h-4 text-emerald-400" />
-                  ) : (
-                    <MicOff className="w-4 h-4 text-rose-400" />
-                  )}
-                  <span>{micEnabled ? 'Mik: Yon' : 'Mik: O‘ch'}</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+            <button
+              type="button"
+              onClick={() => setShowSettings((prev) => !prev)}
+              className="absolute top-3 right-3 z-10 bg-black/55 hover:bg-black/75 text-white text-xs px-3 py-1.5 rounded-xl border border-white/15 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Sozlamalar</span>
+            </button>
 
-        {/* O'NG USTUN: O'z kamerangiz + Ostida qoidalar va jonli chat */}
-        <section className="lg:col-span-6 flex flex-col bg-white/95 rounded-2xl overflow-hidden border border-white/80 shadow-lg">
-          {/* O'z kamerangiz oynasi */}
-          <div className="relative h-56 sm:h-72 bg-zinc-700 flex items-center justify-center overflow-hidden">
             <video
               ref={localVideoRef}
               autoPlay
@@ -231,53 +197,90 @@ export default function RouletteView({
             />
 
             {(mediaMode !== 'av' || !camEnabled) && (
-              <div className="text-center text-zinc-200 px-4">
-                <VideoOff className="w-9 h-9 mx-auto mb-1.5 text-zinc-300" />
-                <p className="text-xs sm:text-sm font-medium">
+              <div className="px-6 py-6 text-center max-w-xs flex flex-col items-center">
+                <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3">
+                  <VideoOff className="w-7 h-7 text-slate-200" />
+                </div>
+                <p className="text-sm sm:text-base font-semibold">
                   {mediaMode !== 'av'
-                    ? 'Kamera faol emas — matnli chat ishlaydi'
+                    ? 'Kamera topilmadi (matnli rejim)'
                     : 'Kamerangiz o‘chirilgan'}
+                </p>
+                <p className="text-xs text-slate-300 mt-1">
+                  Matnli chat orqali bemalol yozishishingiz mumkin.
                 </p>
               </div>
             )}
+          </div>
+        </section>
 
-            {/* Skrinshotdagi markaziy tugmalar uslubida */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 pointer-events-none">
+        {/* SOZLAMALAR PANELI (ochilganda) */}
+        {showSettings && (
+          <div className="bg-white/95 rounded-2xl p-3 border border-white shadow flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="font-semibold text-slate-700">
+              Kamera va mikrofon sozlamalari
+            </span>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setFullscreenRemote((prev) => !prev)}
-                className="pointer-events-auto w-44 py-2.5 rounded-xl bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-xs inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                onClick={onToggleCamera}
+                disabled={mediaMode !== 'av'}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 text-white disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Maximize2 className="w-4 h-4" />
-                <span>To‘liq ekran</span>
+                {camEnabled ? (
+                  <Video className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <VideoOff className="w-4 h-4 text-rose-400" />
+                )}
+                <span>{camEnabled ? 'Kamera: Yon' : 'Kamera: O‘ch'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowSettings((prev) => !prev)}
-                className="pointer-events-auto w-44 py-2.5 rounded-xl bg-black/50 hover:bg-black/70 text-white text-xs sm:text-sm font-medium border border-white/25 backdrop-blur-xs inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                onClick={onToggleMic}
+                disabled={mediaMode !== 'av'}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 text-white disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Sozlamalar</span>
+                {micEnabled ? (
+                  <Mic className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <MicOff className="w-4 h-4 text-rose-400" />
+                )}
+                <span>{micEnabled ? 'Mik: Yon' : 'Mik: O‘ch'}</span>
               </button>
             </div>
           </div>
+        )}
 
-          {/* Eslatma / qoidalar bloki */}
-          <div className="px-3.5 py-2 bg-sky-100/80 border-y border-sky-200/70 text-[11px] sm:text-xs text-slate-700 flex items-center gap-2">
-            <span className="w-5 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <MessageSquare className="w-3 h-3" />
-            </span>
-            <span>
-              «Start» tugmasini bosib suhbatni boshlang. Yuzingiz ko‘rinib tursin va odob qoidalariga amal qiling.
+        {/* KATTA TUGMALAR */}
+        <ActionControls
+          status={status}
+          region={region}
+          genderFilter={genderFilter}
+          onStart={onStartSearch}
+          onNext={onNext}
+          onStop={onStop}
+          onCycleRegion={cycleRegion}
+          onCycleGender={cycleGender}
+          onToggleSettings={() => setShowSettings((prev) => !prev)}
+        />
+
+        {/* JONLI MATNLI CHAT */}
+        <section className="bg-white/95 rounded-2xl overflow-hidden border border-white/80 shadow-lg flex flex-col">
+          <div className="px-4 py-2 bg-sky-100/80 border-b border-sky-200/70 text-xs text-slate-700 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-medium">
+              <MessageSquare className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>Jonli Chat</span>
+            </div>
+            <span className="hidden sm:inline text-[11px] text-slate-500">
+              Odob-axloq qoidalariga amal qiling
             </span>
           </div>
 
-          {/* Xabarlar maydoni */}
-          <div className="flex-1 min-h-[150px] max-h-[250px] overflow-y-auto p-3 space-y-2 bg-white">
+          <div className="h-40 sm:h-48 overflow-y-auto p-3 space-y-2 bg-white">
             {messages.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-slate-400 text-center px-4">
-                Suhbatdosh topilganda xabarlar shu yerda ko‘rinadi.
+                Suhbatdoshga ulanganingizda xabarlar shu yerda ko‘rinadi.
               </div>
             ) : (
               messages.map((msg) => {
@@ -318,7 +321,6 @@ export default function RouletteView({
             <div ref={chatEndRef} />
           </div>
 
-          {/* Pastki xabar yozish qatori */}
           <form
             onSubmit={onSendMessage}
             className="p-2.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2"
@@ -330,18 +332,19 @@ export default function RouletteView({
               disabled={status !== 'connected'}
               placeholder={
                 status === 'connected'
-                  ? 'Xabar yozing...'
-                  : 'Suhbatdoshga ulanganingizda yozing'
+                  ? 'Xabar yozing va Enter bosing...'
+                  : 'Avval suhbatdoshga ulaning'
               }
               className="flex-1 bg-white border border-slate-300 focus:border-blue-500 outline-none rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-800 disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={status !== 'connected' || !draft.trim()}
-              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white p-2.5 rounded-xl transition cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white px-4 py-2 rounded-xl inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium transition cursor-pointer"
               title="Yuborish"
             >
               <Send className="w-4 h-4" />
+              <span className="hidden sm:inline">Yuborish</span>
             </button>
           </form>
         </section>
