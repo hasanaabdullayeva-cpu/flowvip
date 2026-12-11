@@ -19,7 +19,6 @@ app.get('/', (req, res) => {
   res.json({ status: 'ok', service: 'FlowVIP Hybrid Chatroulette Server' });
 });
 
-const userPrefs = new Map();
 let waitingQueue = [];
 const peers = new Map();
 
@@ -35,57 +34,17 @@ function pairUsers(socketA, socketB) {
   socketB.emit('matched', { partnerId: socketA.id, initiator: false });
 }
 
-function findMatchFor(socket, prefs) {
+function findMatchFor(socket) {
   removeFromQueue(socket.id);
 
-  userPrefs.set(socket.id, {
-    region: prefs?.region || 'Barcha davlatlar',
-    gender: prefs?.gender || 'Ko‘rsatilmagan',
+  const idx = waitingQueue.findIndex((candidateId) => {
+    if (candidateId === socket.id) return false;
+    const candidateSocket = io.sockets.sockets.get(candidateId);
+    return Boolean(candidateSocket && candidateSocket.connected && !peers.has(candidateId));
   });
 
-  const myPrefs = userPrefs.get(socket.id);
-
-  let matchedIndex = -1;
-  for (let i = 0; i < waitingQueue.length; i++) {
-    const candidateId = waitingQueue[i];
-    if (candidateId === socket.id) continue;
-
-    const candidateSocket = io.sockets.sockets.get(candidateId);
-    if (!candidateSocket || !candidateSocket.connected || peers.has(candidateId)) {
-      continue;
-    }
-
-    const candPrefs = userPrefs.get(candidateId) || {
-      region: 'Barcha davlatlar',
-      gender: 'Ko‘rsatilmagan',
-    };
-
-    const regionOk =
-      myPrefs.region === 'Barcha davlatlar' ||
-      candPrefs.region === 'Barcha davlatlar' ||
-      myPrefs.region === candPrefs.region;
-
-    const genderOk =
-      myPrefs.gender === 'Ko‘rsatilmagan' ||
-      candPrefs.gender === 'Ko‘rsatilmagan' ||
-      myPrefs.gender === candPrefs.gender;
-
-    if (regionOk && genderOk) {
-      matchedIndex = i;
-      break;
-    }
-  }
-
-  if (matchedIndex === -1) {
-    matchedIndex = waitingQueue.findIndex((candidateId) => {
-      if (candidateId === socket.id) return false;
-      const candidateSocket = io.sockets.sockets.get(candidateId);
-      return Boolean(candidateSocket && candidateSocket.connected && !peers.has(candidateId));
-    });
-  }
-
-  if (matchedIndex !== -1) {
-    const [partnerId] = waitingQueue.splice(matchedIndex, 1);
+  if (idx !== -1) {
+    const [partnerId] = waitingQueue.splice(idx, 1);
     const partnerSocket = io.sockets.sockets.get(partnerId);
     if (partnerSocket && partnerSocket.connected) {
       pairUsers(socket, partnerSocket);
@@ -109,33 +68,23 @@ function unpairUser(socketId, notifyPartner = true) {
       const partnerSocket = io.sockets.sockets.get(partnerId);
       if (partnerSocket && partnerSocket.connected) {
         partnerSocket.emit('partner-left');
-        findMatchFor(partnerSocket, userPrefs.get(partnerId));
+        findMatchFor(partnerSocket);
       }
     }
   }
 }
 
 io.on('connection', (socket) => {
-  userPrefs.set(socket.id, {
-    region: 'Barcha davlatlar',
-    gender: 'Ko‘rsatilmagan',
-  });
   io.emit('online-count', io.engine.clientsCount);
 
-  socket.on('stage-sync', (stageData) => {
-    const partnerId = peers.get(socket.id);
-    if (!partnerId) return;
-    io.to(partnerId).emit('stage-sync', stageData || null);
+  socket.on('find-partner', () => {
+    unpairUser(socket.id, true);
+    findMatchFor(socket);
   });
 
-  socket.on('find-partner', (prefs) => {
+  socket.on('next-partner', () => {
     unpairUser(socket.id, true);
-    findMatchFor(socket, prefs);
-  });
-
-  socket.on('next-partner', (prefs) => {
-    unpairUser(socket.id, true);
-    findMatchFor(socket, prefs);
+    findMatchFor(socket);
   });
 
   socket.on('leave-search', () => {
@@ -159,28 +108,10 @@ io.on('connection', (socket) => {
     io.to(partnerId).emit('chat-message', payload);
   });
 
-  socket.on('screen-sticker', (data) => {
+  socket.on('stage-sync', (stageData) => {
     const partnerId = peers.get(socket.id);
-    if (!partnerId || !data) return;
-    io.to(partnerId).emit('screen-sticker', data);
-  });
-
-  socket.on('live-edit-stage', (data) => {
-    const partnerId = peers.get(socket.id);
-    if (!partnerId || !data) return;
-    io.to(partnerId).emit('live-edit-stage', data);
-  });
-
-  socket.on('live-photo-stage', (data) => {
-    const partnerId = peers.get(socket.id);
-    if (!partnerId || !data) return;
-    io.to(partnerId).emit('live-photo-stage', data);
-  });
-
-  socket.on('live-music-stage', (data) => {
-    const partnerId = peers.get(socket.id);
-    if (!partnerId || !data) return;
-    io.to(partnerId).emit('live-music-stage', data);
+    if (!partnerId) return;
+    io.to(partnerId).emit('stage-sync', stageData || null);
   });
 
   socket.on('save-request', () => {
@@ -200,7 +131,6 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     unpairUser(socket.id, true);
-    userPrefs.delete(socket.id);
     io.emit('online-count', io.engine.clientsCount);
   });
 });

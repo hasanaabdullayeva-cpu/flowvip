@@ -13,18 +13,21 @@ import {
   Smartphone,
   ShieldCheck,
   Smile,
-  Globe,
-  User,
   Square,
   SkipForward,
   Paperclip,
   Download,
   BookmarkPlus,
   KeyRound,
-  Layers,
+  Film,
+  Image as ImageIcon,
+  Play,
+  Pause,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
-import FloatingMediaWidget from './components/FloatingMediaWidget';
 import AccountModal from './components/AccountModal';
 
 const SIGNALING_URL =
@@ -37,8 +40,6 @@ const RTC_CONFIG = {
   ],
 };
 
-const REGIONS = ['Barcha davlatlar', 'O‘zbekiston', 'MDH', 'Yevropa'];
-const GENDERS = ['Ko‘rsatilmagan', 'Yigit', 'Qiz'];
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️'];
 
 function generateRecoveryKey() {
@@ -75,9 +76,6 @@ export default function App() {
   const [mediaMode, setMediaMode] = useState('av');
   const [mediaNotice, setMediaNotice] = useState('');
 
-  const [region, setRegion] = useState(REGIONS[0]);
-  const [gender, setGender] = useState(GENDERS[0]);
-
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
@@ -86,18 +84,19 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showWidget, setShowWidget] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
 
-  // Sizning yuzingiz oynasida tayyor turadigan narsalar (odam ulanishini kutmaydi)
+  // Maksimal 1 ta edit video va bir nechta rasm (chat oynasi ichida sudraladi)
   const [myEdit, setMyEdit] = useState(null); // { url, name, paused }
-  const [myPhoto, setMyPhoto] = useState(null); // { url, name, index, total }
-  const [myStickers, setMyStickers] = useState([]); // [{ id, sticker, x, y }]
+  const [photos, setPhotos] = useState([]);
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [cardPos, setCardPos] = useState({ x: 16, y: 16 }); // chat maydoni ichidagi koordinata
 
-  // Suhbatdoshga ulanish bilanoq ko'rinadigan narsalar
-  const [peerStage, setPeerStage] = useState(null); // { editName, editPaused, photoName, photoIndex, photoTotal, stickers }
+  // Ekranda yurguzib/surib qo'yiladigan stikerlar
+  const [screenStickers, setScreenStickers] = useState([]); // [{ id, sticker, x, y }]
+  const [peerStage, setPeerStage] = useState(null);
 
   const socketRef = useRef(null);
   const localVideoRef = useRef(null);
@@ -108,6 +107,16 @@ export default function App() {
   const pendingCandidatesRef = useRef([]);
   const chatEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const editInputRef = useRef(null);
+  const photosInputRef = useRef(null);
+  const chatBoxRef = useRef(null);
+  const stageBoxRef = useRef(null);
+  const editPlayerRef = useRef(null);
+
+  const dragCardRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
+  const dragStickerIdRef = useRef(null);
+
+  const currentPhoto = photos[photoIdx] || null;
 
   const myStageRef = useRef({
     editName: null,
@@ -122,15 +131,15 @@ export default function App() {
     myStageRef.current = {
       editName: myEdit?.name || null,
       editPaused: Boolean(myEdit?.paused),
-      photoName: myPhoto?.name || null,
-      photoIndex: myPhoto?.index ?? 0,
-      photoTotal: myPhoto?.total ?? 0,
-      stickers: myStickers,
+      photoName: currentPhoto?.name || null,
+      photoIndex: photoIdx,
+      photoTotal: photos.length,
+      stickers: screenStickers,
     };
     if (status === 'connected' && socketRef.current) {
       socketRef.current.emit('stage-sync', myStageRef.current);
     }
-  }, [myEdit, myPhoto, myStickers, status]);
+  }, [myEdit, currentPhoto, photoIdx, photos.length, screenStickers, status]);
 
   useEffect(() => {
     localStorage.setItem('flowvip_lang', lang);
@@ -145,6 +154,64 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  // Chat ichidagi rasm/video kartani surish + ekrandagi stikerlarni yurguzish
+  useEffect(() => {
+    function handlePointerMove(e) {
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      if (dragCardRef.current.active && chatBoxRef.current) {
+        const rect = chatBoxRef.current.getBoundingClientRect();
+        const maxX = Math.max(8, rect.width - 220);
+        const maxY = Math.max(8, rect.height - 150);
+        setCardPos({
+          x: Math.min(maxX, Math.max(8, clientX - rect.left - dragCardRef.current.offsetX)),
+          y: Math.min(maxY, Math.max(8, clientY - rect.top - dragCardRef.current.offsetY)),
+        });
+      }
+
+      if (dragStickerIdRef.current && stageBoxRef.current) {
+        const rect = stageBoxRef.current.getBoundingClientRect();
+        const xPct = Math.min(90, Math.max(5, ((clientX - rect.left) / rect.width) * 100));
+        const yPct = Math.min(88, Math.max(5, ((clientY - rect.top) / rect.height) * 100));
+        setScreenStickers((prev) =>
+          prev.map((st) =>
+            st.id === dragStickerIdRef.current ? { ...st, x: xPct, y: yPct } : st
+          )
+        );
+      }
+    }
+
+    function handlePointerUp() {
+      dragCardRef.current.active = false;
+      dragStickerIdRef.current = null;
+    }
+
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+    window.addEventListener('touchmove', handlePointerMove, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    return () => {
+      window.removeEventListener('mousemove', handlePointerMove);
+      window.removeEventListener('mouseup', handlePointerUp);
+      window.removeEventListener('touchmove', handlePointerMove);
+      window.removeEventListener('touchend', handlePointerUp);
+    };
+  }, []);
+
+  function startCardDrag(e) {
+    if (!chatBoxRef.current) return;
+    const rect = chatBoxRef.current.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    dragCardRef.current = {
+      active: true,
+      offsetX: clientX - rect.left - cardPos.x,
+      offsetY: clientY - rect.top - cardPos.y,
+    };
+  }
 
   function handleRestoreKey(newKey) {
     setRecoveryKey(newKey);
@@ -265,10 +332,7 @@ export default function App() {
         },
       ]);
       setStatus('connected');
-
-      // Ulanish bilanoq sizning yuzingiz oynasidagi tayyor narsalar narigi tomonga yuboriladi
       socket.emit('stage-sync', myStageRef.current);
-
       await createPeerConnection(pId, initiator);
     });
 
@@ -381,14 +445,14 @@ export default function App() {
     await ensureLocalMedia();
     setMessages([]);
     setStatus('searching');
-    socketRef.current?.emit('find-partner', { region, gender });
+    socketRef.current?.emit('find-partner');
   }
 
   function handleNext() {
     closePeerConnection();
     setMessages([]);
     setStatus('searching');
-    socketRef.current?.emit('next-partner', { region, gender });
+    socketRef.current?.emit('next-partner');
   }
 
   function handleStop() {
@@ -413,6 +477,61 @@ export default function App() {
     if (!audioTrack) return;
     audioTrack.enabled = !audioTrack.enabled;
     setMicEnabled(audioTrack.enabled);
+  }
+
+  // Maksimal 1 ta edit video tanlash
+  function handleSelectEdit(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setMyEdit({ url, name: file.name, paused: false });
+    setTimeout(() => {
+      editPlayerRef.current?.play().catch(() => {});
+    }, 50);
+    e.target.value = '';
+  }
+
+  function toggleEditPlay() {
+    const vid = editPlayerRef.current;
+    if (!vid || !myEdit) return;
+    if (vid.paused) {
+      vid.play().catch(() => {});
+      setMyEdit((prev) => (prev ? { ...prev, paused: false } : null));
+    } else {
+      vid.pause();
+      setMyEdit((prev) => (prev ? { ...prev, paused: true } : null));
+    }
+  }
+
+  // Bir nechta rasm tanlash va almashtirish
+  function handleSelectPhotos(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const mapped = files.map((f) => ({
+      name: f.name,
+      url: URL.createObjectURL(f),
+    }));
+    setPhotos(mapped);
+    setPhotoIdx(0);
+    e.target.value = '';
+  }
+
+  function switchPhoto(delta) {
+    if (!photos.length) return;
+    setPhotoIdx((prev) => (prev + delta + photos.length) % photos.length);
+  }
+
+  // Stiker qo'shish (keyin xohlagan joyga yurguzib surish mumkin)
+  function addStickerToStage(sticker) {
+    setScreenStickers((prev) => [
+      ...prev.slice(-11),
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        sticker,
+        x: 20 + Math.floor(Math.random() * 55),
+        y: 20 + Math.floor(Math.random() * 50),
+      },
+    ]);
   }
 
   function sendPayload(data) {
@@ -466,21 +585,6 @@ export default function App() {
     setShowPicker(false);
   }
 
-  function handleAddMySticker(sticker) {
-    const x = 14 + Math.floor(Math.random() * 68);
-    const y = 14 + Math.floor(Math.random() * 64);
-    setMyStickers((prev) => [
-      ...prev.slice(-11),
-      { id: `${Date.now()}-${Math.random()}`, sticker, x, y },
-    ]);
-  }
-
-  function handleClearMyStage() {
-    setMyEdit(null);
-    setMyPhoto(null);
-    setMyStickers([]);
-  }
-
   function handleRequestSavePartner() {
     if (status !== 'connected' || !partnerId) return;
     socketRef.current?.emit('save-request');
@@ -509,6 +613,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans relative">
+      {/* Yashirin fayl inputlari (Edit max 1 ta va Rasmlar) */}
+      <input
+        ref={editInputRef}
+        type="file"
+        accept="video/*"
+        onChange={handleSelectEdit}
+        className="hidden"
+      />
+      <input
+        ref={photosInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleSelectPhotos}
+        className="hidden"
+      />
+
       <header className="bg-slate-950 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
@@ -531,15 +652,6 @@ export default function App() {
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowWidget((p) => !p)}
-            className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t.mediaWidgetBtn}</span>
-          </button>
 
           <button
             type="button"
@@ -570,9 +682,12 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* CHAP OYNA: Suhbatdosh + suhbatdosh ulanishi bilanoq ko'rinadigan elementlar */}
+        {/* CHAP USTUN: Suhbatdosh + stikerlarni yurguzib surish maydoni + pastki tugmalar */}
         <section className="flex flex-col gap-2.5">
-          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
+          <div
+            ref={stageBoxRef}
+            className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1 select-none"
+          >
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -580,13 +695,31 @@ export default function App() {
               className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
+            {/* Xohlagan joyga yurguzib/surib qo'yiladigan stikerlar */}
+            {screenStickers.map((st) => (
+              <div
+                key={st.id}
+                onMouseDown={() => {
+                  dragStickerIdRef.current = st.id;
+                }}
+                onTouchStart={() => {
+                  dragStickerIdRef.current = st.id;
+                }}
+                style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                className="absolute z-30 text-3xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
+                title="Surib ko‘chiring"
+              >
+                {st.sticker}
+              </div>
+            ))}
+
             {status === 'connected' && peerStage && (
               <>
                 {(peerStage.stickers || []).map((st) => (
                   <div
-                    key={st.id}
+                    key={`peer-${st.id}`}
                     style={{ left: `${st.x}%`, top: `${st.y}%` }}
-                    className="absolute z-20 text-3xl sm:text-4xl pointer-events-none drop-shadow-lg"
+                    className="absolute z-20 text-3xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
                   >
                     {st.sticker}
                   </div>
@@ -610,7 +743,7 @@ export default function App() {
             )}
 
             {!hasRemoteStream && (
-              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10">
+              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10 pointer-events-none">
                 <div className="w-20 h-20 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-3 shadow-md">
                   {status === 'searching' ? (
                     <Search className="w-9 h-9 text-emerald-400 animate-pulse" />
@@ -644,6 +777,7 @@ export default function App() {
             )}
           </div>
 
+          {/* 4 ta pastki tugma ("Davlat" va "Jinsingiz" o'rniga: 1 Edit video va Rasm almashtirish) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {status === 'idle' ? (
               <button
@@ -677,35 +811,41 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setRegion((prev) => REGIONS[(REGIONS.indexOf(prev) + 1) % REGIONS.length])}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 cursor-pointer"
+              onClick={() => editInputRef.current?.click()}
+              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
-              <div className="flex items-center gap-1">
-                <span>{t.country}</span>
-                <Globe className="w-4 h-4 text-rose-500" />
-              </div>
-              <span className="text-xs text-slate-500">{region}</span>
+              <Film className="w-4 h-4 text-blue-600" />
+              <span>Edit (Max 1)</span>
+              <span className="text-[11px] text-slate-500 truncate max-w-full">
+                {myEdit ? myEdit.name : 'Tanlash'}
+              </span>
             </button>
 
             <button
               type="button"
-              onClick={() => setGender((prev) => GENDERS[(GENDERS.indexOf(prev) + 1) % GENDERS.length])}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 cursor-pointer"
+              onClick={() => {
+                if (photos.length > 1) {
+                  switchPhoto(1);
+                } else {
+                  photosInputRef.current?.click();
+                }
+              }}
+              onDoubleClick={() => photosInputRef.current?.click()}
+              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
+              title="1 marta bosish: rasm almashtirish | 2 marta bosish: yangi rasm tanlash"
             >
-              <div className="flex items-center gap-1">
-                <span>{t.gender}</span>
-                <span className="w-5 h-5 rounded-full bg-sky-500 text-white inline-flex items-center justify-center">
-                  <User className="w-3 h-3" />
-                </span>
-              </div>
-              <span className="text-xs text-slate-500">{gender}</span>
+              <ImageIcon className="w-4 h-4 text-emerald-600" />
+              <span>{photos.length > 1 ? 'Rasm Almash' : 'Rasmlar'}</span>
+              <span className="text-[11px] text-slate-500">
+                {photos.length > 0 ? `${photoIdx + 1}/${photos.length}` : 'Tanlash'}
+              </span>
             </button>
           </div>
         </section>
 
-        {/* O'NG OYNA: Sizning yuzingiz oynasi — rasm, edit va stikerlar shu yerda saqlanib tayyor turadi */}
+        {/* O'NG USTUN: Kamera + qoidalar + chat oynasi ichida sudraladigan rasm/edit ramka */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
-          <div className="relative h-60 sm:h-72 lg:flex-1 min-h-[240px] bg-[#5b5e62] flex items-center justify-center overflow-hidden">
+          <div className="relative h-56 sm:h-68 bg-[#5b5e62] flex items-center justify-center overflow-hidden">
             <video
               ref={localVideoRef}
               autoPlay
@@ -713,7 +853,6 @@ export default function App() {
               muted
               className={`w-full h-full object-cover scale-x-[-1] ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
             />
-
             {(mediaMode !== 'av' || !camEnabled) && (
               <div className="text-center text-zinc-200 px-4">
                 <VideoOff className="w-8 h-8 mx-auto mb-1.5 text-zinc-300" />
@@ -723,43 +862,11 @@ export default function App() {
               </div>
             )}
 
-            {/* Sizning yuzingiz oynasida tayyor turgan rasm */}
-            {myPhoto?.url && (
-              <img
-                src={myPhoto.url}
-                alt={myPhoto.name}
-                className="absolute bottom-3 left-3 z-20 w-28 h-20 object-cover rounded-lg border-2 border-white/70 shadow-lg"
-              />
-            )}
-
-            {/* Sizning yuzingiz oynasida tayyor turgan 1 ta edit video */}
-            {myEdit?.url && (
-              <video
-                src={myEdit.url}
-                autoPlay={!myEdit.paused}
-                muted
-                loop
-                playsInline
-                className="absolute bottom-3 right-3 z-20 w-32 h-20 object-cover rounded-lg border-2 border-amber-300/80 shadow-lg bg-black"
-              />
-            )}
-
-            {/* Sizning yuzingiz oynasida saqlangan stikerlar */}
-            {myStickers.map((st) => (
-              <div
-                key={st.id}
-                style={{ left: `${st.x}%`, top: `${st.y}%` }}
-                className="absolute z-20 text-3xl pointer-events-none drop-shadow-lg"
-              >
-                {st.sticker}
-              </div>
-            ))}
-
             {status === 'connected' && (
               <button
                 type="button"
                 onClick={handleRequestSavePartner}
-                className="absolute top-3 left-3 z-30 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow cursor-pointer"
+                className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow cursor-pointer"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
                 <span>{t.savePartner}</span>
@@ -819,53 +926,145 @@ export default function App() {
             <p className="leading-snug">{t.rulesText}</p>
           </div>
 
-          {messages.length > 0 && (
-            <div className="max-h-48 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
-              {messages.map((msg) => (
-                <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
-                  <div
-                    className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs sm:text-sm space-y-1.5 ${
-                      msg.sender === 'me'
-                        ? 'bg-blue-600 text-white'
-                        : msg.sender === 'system'
-                        ? 'bg-slate-100 text-slate-500'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
+          {/* CHAT OYNASI ICHIDA: Xabarlar + xohlagan joyga sudraladigan rasm/edit ramka */}
+          <div
+            ref={chatBoxRef}
+            className="relative flex-1 min-h-[210px] max-h-64 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100"
+          >
+            {/* Chat oynasi ichida sudraladigan aniq rasm yoki 1 ta edit video ramkasi */}
+            {(currentPhoto || myEdit) && (
+              <div
+                onMouseDown={startCardDrag}
+                onTouchStart={startCardDrag}
+                style={{ left: `${cardPos.x}px`, top: `${cardPos.y}px` }}
+                className="absolute z-30 w-52 rounded-xl bg-slate-900/95 text-white border border-blue-400/60 shadow-2xl p-1.5 cursor-grab active:cursor-grabbing select-none"
+              >
+                <div className="flex items-center justify-between text-[10px] text-slate-300 px-1 pb-1">
+                  <span className="truncate font-medium">
+                    {myEdit ? `Edit: ${myEdit.name}` : `Rasm ${photoIdx + 1}/${photos.length}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMyEdit(null);
+                      setPhotos([]);
+                      setPhotoIdx(0);
+                    }}
+                    className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                    title="Olib tashlash"
                   >
-                    {msg.kind === 'image' && msg.fileUrl && (
-                      <img src={msg.fileUrl} alt={msg.fileName} className="max-h-40 rounded-lg object-cover" />
-                    )}
-                    {msg.kind === 'video' && msg.fileUrl && (
-                      <video src={msg.fileUrl} controls className="max-h-44 rounded-lg bg-black" />
-                    )}
-                    {msg.kind === 'audio' && msg.fileUrl && (
-                      <audio src={msg.fileUrl} controls className="h-8 max-w-full" />
-                    )}
-                    {msg.kind === 'sticker' ? (
-                      <span className="text-3xl leading-none block">{msg.sticker}</span>
-                    ) : (
-                      msg.text && <div className="break-words">{msg.text}</div>
-                    )}
-
-                    {msg.fileUrl && (
-                      <a
-                        href={msg.fileUrl}
-                        download={msg.fileName || 'flowvip-media'}
-                        className={`inline-flex items-center gap-1 text-[11px] underline ${
-                          msg.sender === 'me' ? 'text-blue-100' : 'text-blue-600'
-                        }`}
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>{t.download}</span>
-                      </a>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
-              ))}
-              <div ref={chatEndRef} />
-            </div>
-          )}
+
+                {myEdit ? (
+                  <div className="space-y-1">
+                    <video
+                      ref={editPlayerRef}
+                      src={myEdit.url}
+                      playsInline
+                      loop
+                      muted
+                      className="w-full max-h-36 object-contain rounded-lg bg-black"
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleEditPlay();
+                      }}
+                      className="w-full py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                      <span>{myEdit.paused ? t.play : t.pause}</span>
+                    </button>
+                  </div>
+                ) : (
+                  currentPhoto && (
+                    <div className="space-y-1">
+                      <img
+                        src={currentPhoto.url}
+                        alt={currentPhoto.name}
+                        className="w-full max-h-36 object-contain rounded-lg bg-black"
+                      />
+                      {photos.length > 1 && (
+                        <div className="flex items-center justify-between text-[11px]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              switchPhoto(-1);
+                            }}
+                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer"
+                          >
+                            <ChevronLeft className="w-3 h-3" />
+                          </button>
+                          <span>
+                            {photoIdx + 1}/{photos.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              switchPhoto(1);
+                            }}
+                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer"
+                          >
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
+            {messages.map((msg) => (
+              <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
+                <div
+                  className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs sm:text-sm space-y-1.5 ${
+                    msg.sender === 'me'
+                      ? 'bg-blue-600 text-white'
+                      : msg.sender === 'system'
+                      ? 'bg-slate-100 text-slate-500'
+                      : 'bg-slate-100 text-slate-800'
+                  }`}
+                >
+                  {msg.kind === 'image' && msg.fileUrl && (
+                    <img src={msg.fileUrl} alt={msg.fileName} className="max-h-40 rounded-lg object-contain bg-black/5" />
+                  )}
+                  {msg.kind === 'video' && msg.fileUrl && (
+                    <video src={msg.fileUrl} controls className="max-h-44 rounded-lg bg-black object-contain" />
+                  )}
+                  {msg.kind === 'audio' && msg.fileUrl && (
+                    <audio src={msg.fileUrl} controls className="h-8 max-w-full" />
+                  )}
+                  {msg.kind === 'sticker' ? (
+                    <span className="text-3xl leading-none block">{msg.sticker}</span>
+                  ) : (
+                    msg.text && <div className="break-words">{msg.text}</div>
+                  )}
+
+                  {msg.fileUrl && (
+                    <a
+                      href={msg.fileUrl}
+                      download={msg.fileName || 'flowvip-media'}
+                      className={`inline-flex items-center gap-1 text-[11px] underline ${
+                        msg.sender === 'me' ? 'text-blue-100' : 'text-blue-600'
+                      }`}
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>{t.download}</span>
+                    </a>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
 
           <form onSubmit={handleSendMessage} className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2">
             <input
@@ -877,12 +1076,15 @@ export default function App() {
             />
 
             {showPicker && (
-              <div className="absolute bottom-12 right-12 bg-white border border-slate-200 shadow-lg rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 z-20">
+              <div className="absolute bottom-12 right-12 bg-white border border-slate-200 shadow-lg rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 z-40">
                 {STICKERS.map((st) => (
                   <button
                     key={st}
                     type="button"
-                    onClick={() => handleSendStickerInChat(st)}
+                    onClick={() => {
+                      addStickerToStage(st);
+                      handleSendStickerInChat(st);
+                    }}
                     className="hover:scale-125 transition text-lg cursor-pointer"
                   >
                     {st}
@@ -913,9 +1115,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowPicker((p) => !p)}
-              disabled={status !== 'connected'}
               title={t.stickerPicker}
-              className="text-slate-400 hover:text-slate-600 disabled:text-slate-200 p-1 cursor-pointer"
+              className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
             >
               <Smile className="w-4 h-4" />
             </button>
@@ -930,17 +1131,6 @@ export default function App() {
           </form>
         </section>
       </main>
-
-      {showWidget && (
-        <FloatingMediaWidget
-          t={t}
-          onClose={() => setShowWidget(false)}
-          onSetMyEdit={setMyEdit}
-          onSetMyPhoto={setMyPhoto}
-          onAddMySticker={handleAddMySticker}
-          onClearMyStage={handleClearMyStage}
-        />
-      )}
 
       <AccountModal
         t={t}
