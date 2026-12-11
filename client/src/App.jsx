@@ -5,6 +5,8 @@ import {
   VideoOff,
   Mic,
   MicOff,
+  VolumeX,
+  Volume2,
   Send,
   Search,
   Maximize2,
@@ -21,9 +23,9 @@ import {
   KeyRound,
   Film,
   Image as ImageIcon,
+  Music,
   Play,
   Pause,
-  ChevronLeft,
   ChevronRight,
   Trash2,
 } from 'lucide-react';
@@ -41,6 +43,12 @@ const RTC_CONFIG = {
 };
 
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️'];
+
+const PRESET_MUSIC = [
+  { id: 'track-1', title: 'Phonk Pulse', freq: 110, type: 'sawtooth' },
+  { id: 'track-2', title: 'Midnight Synth', freq: 146.83, type: 'triangle' },
+  { id: 'track-3', title: 'Arena Bass', freq: 82.41, type: 'square' },
+];
 
 function generateRecoveryKey() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -78,6 +86,7 @@ export default function App() {
 
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
+  const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -87,15 +96,21 @@ export default function App() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [incomingSaveRequest, setIncomingSaveRequest] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
+  const [showMusicMenu, setShowMusicMenu] = useState(false);
 
-  // Maksimal 1 ta edit video va bir nechta rasm (chat oynasi ichida sudraladi)
-  const [myEdit, setMyEdit] = useState(null); // { url, name, paused }
-  const [photos, setPhotos] = useState([]);
+  // Sizning yuzingiz oynasida (localCamBox) saqlanib, sudraladigan 1 ta edit video va rasmlar
+  const [myEdit, setMyEdit] = useState(null); // { url, name, paused, muted }
+  const [photos, setPhotos] = useState([]); // [{ name, url }]
   const [photoIdx, setPhotoIdx] = useState(0);
-  const [cardPos, setCardPos] = useState({ x: 16, y: 16 }); // chat maydoni ichidagi koordinata
+  const [mediaOverlayPos, setMediaOverlayPos] = useState({ x: 16, y: 16 });
 
-  // Ekranda yurguzib/surib qo'yiladigan stikerlar
-  const [screenStickers, setScreenStickers] = useState([]); // [{ id, sticker, x, y }]
+  // Sizning yuzingiz oynasida xohlagan joyga yurguzib qo'yiladigan stikerlar
+  const [myStickers, setMyStickers] = useState([]); // [{ id, sticker, x, y }]
+
+  // Musiqa holati (narigi tomonga eshittirish uchun)
+  const [activeMusic, setActiveMusic] = useState(null); // { title, playing }
+
+  // Suhbatdosh ulanishi bilanoq ko'rinadigan ma'lumotlar
   const [peerStage, setPeerStage] = useState(null);
 
   const socketRef = useRef(null);
@@ -109,12 +124,16 @@ export default function App() {
   const fileInputRef = useRef(null);
   const editInputRef = useRef(null);
   const photosInputRef = useRef(null);
-  const chatBoxRef = useRef(null);
-  const stageBoxRef = useRef(null);
-  const editPlayerRef = useRef(null);
+  const musicInputRef = useRef(null);
 
-  const dragCardRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
-  const dragStickerIdRef = useRef(null);
+  const localCamBoxRef = useRef(null);
+  const editVideoElRef = useRef(null);
+  const musicAudioElRef = useRef(null);
+  const musicStreamTrackRef = useRef(null);
+  const synthRef = useRef({ ctx: null, osc: null, dest: null });
+
+  const dragTargetRef = useRef(null); // 'mediaBox' | stickerId
+  const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   const currentPhoto = photos[photoIdx] || null;
 
@@ -124,6 +143,7 @@ export default function App() {
     photoName: null,
     photoIndex: 0,
     photoTotal: 0,
+    musicTitle: null,
     stickers: [],
   });
 
@@ -134,12 +154,13 @@ export default function App() {
       photoName: currentPhoto?.name || null,
       photoIndex: photoIdx,
       photoTotal: photos.length,
-      stickers: screenStickers,
+      musicTitle: activeMusic?.playing ? activeMusic.title : null,
+      stickers: myStickers,
     };
     if (status === 'connected' && socketRef.current) {
       socketRef.current.emit('stage-sync', myStageRef.current);
     }
-  }, [myEdit, currentPhoto, photoIdx, photos.length, screenStickers, status]);
+  }, [myEdit, currentPhoto, photoIdx, photos.length, activeMusic, myStickers, status]);
 
   useEffect(() => {
     localStorage.setItem('flowvip_lang', lang);
@@ -155,61 +176,58 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Chat ichidagi rasm/video kartani surish + ekrandagi stikerlarni yurguzish
+  // Yuzingiz ko'rinadigan kamera oynasi ichida rasm/edit ramkani va stikerlarni sudrash
   useEffect(() => {
-    function handlePointerMove(e) {
+    function handleMove(e) {
+      if (!dragTargetRef.current || !localCamBoxRef.current) return;
+      const rect = localCamBoxRef.current.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-      if (dragCardRef.current.active && chatBoxRef.current) {
-        const rect = chatBoxRef.current.getBoundingClientRect();
-        const maxX = Math.max(8, rect.width - 220);
+      if (dragTargetRef.current === 'mediaBox') {
+        const maxX = Math.max(8, rect.width - 210);
         const maxY = Math.max(8, rect.height - 150);
-        setCardPos({
-          x: Math.min(maxX, Math.max(8, clientX - rect.left - dragCardRef.current.offsetX)),
-          y: Math.min(maxY, Math.max(8, clientY - rect.top - dragCardRef.current.offsetY)),
+        setMediaOverlayPos({
+          x: Math.min(maxX, Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
+          y: Math.min(maxY, Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
         });
-      }
-
-      if (dragStickerIdRef.current && stageBoxRef.current) {
-        const rect = stageBoxRef.current.getBoundingClientRect();
-        const xPct = Math.min(90, Math.max(5, ((clientX - rect.left) / rect.width) * 100));
-        const yPct = Math.min(88, Math.max(5, ((clientY - rect.top) / rect.height) * 100));
-        setScreenStickers((prev) =>
+      } else {
+        const xPct = Math.min(90, Math.max(6, ((clientX - rect.left) / rect.width) * 100));
+        const yPct = Math.min(88, Math.max(6, ((clientY - rect.top) / rect.height) * 100));
+        setMyStickers((prev) =>
           prev.map((st) =>
-            st.id === dragStickerIdRef.current ? { ...st, x: xPct, y: yPct } : st
+            st.id === dragTargetRef.current ? { ...st, x: xPct, y: yPct } : st
           )
         );
       }
     }
 
-    function handlePointerUp() {
-      dragCardRef.current.active = false;
-      dragStickerIdRef.current = null;
+    function handleUp() {
+      dragTargetRef.current = null;
     }
 
-    window.addEventListener('mousemove', handlePointerMove);
-    window.addEventListener('mouseup', handlePointerUp);
-    window.addEventListener('touchmove', handlePointerMove, { passive: false });
-    window.addEventListener('touchend', handlePointerUp);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleMove, { passive: false });
+    window.addEventListener('touchend', handleUp);
 
     return () => {
-      window.removeEventListener('mousemove', handlePointerMove);
-      window.removeEventListener('mouseup', handlePointerUp);
-      window.removeEventListener('touchmove', handlePointerMove);
-      window.removeEventListener('touchend', handlePointerUp);
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('touchend', handleUp);
     };
   }, []);
 
-  function startCardDrag(e) {
-    if (!chatBoxRef.current) return;
-    const rect = chatBoxRef.current.getBoundingClientRect();
+  function startDragMediaBox(e) {
+    if (!localCamBoxRef.current) return;
+    const rect = localCamBoxRef.current.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    dragCardRef.current = {
-      active: true,
-      offsetX: clientX - rect.left - cardPos.x,
-      offsetY: clientY - rect.top - cardPos.y,
+    dragTargetRef.current = 'mediaBox';
+    dragOffsetRef.current = {
+      x: clientX - rect.left - mediaOverlayPos.x,
+      y: clientY - rect.top - mediaOverlayPos.y,
     };
   }
 
@@ -250,6 +268,128 @@ export default function App() {
     }
   }
 
+  // WebRTC audio trekni musiqa yoki mikrofonga ulash
+  async function attachAudioTrackToPeer(newAudioTrack) {
+    const pc = pcRef.current;
+    if (!pc || !newAudioTrack) return;
+    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
+    if (sender) {
+      await sender.replaceTrack(newAudioTrack);
+    } else if (localStreamRef.current) {
+      pc.addTrack(newAudioTrack, localStreamRef.current);
+    }
+  }
+
+  async function restoreMicToPeer() {
+    const micTrack = localStreamRef.current?.getAudioTracks()?.[0] || null;
+    if (micTrack) {
+      micTrack.enabled = micEnabled && !voiceMutedForPeer;
+      await attachAudioTrackToPeer(micTrack);
+    }
+  }
+
+  function stopSynthMusic() {
+    if (synthRef.current.osc) {
+      try {
+        synthRef.current.osc.stop();
+        synthRef.current.osc.disconnect();
+      } catch {}
+    }
+    if (synthRef.current.ctx) {
+      try {
+        synthRef.current.ctx.close();
+      } catch {}
+    }
+    synthRef.current = { ctx: null, osc: null, dest: null };
+    musicStreamTrackRef.current = null;
+  }
+
+  async function playPresetMusic(track) {
+    stopSynthMusic();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const dest = ctx.createMediaStreamDestination();
+
+      osc.type = track.type;
+      osc.frequency.setValueAtTime(track.freq, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      gain.connect(dest);
+      osc.start();
+
+      synthRef.current = { ctx, osc, dest };
+      const audioTrack = dest.stream.getAudioTracks()[0];
+      if (audioTrack) {
+        musicStreamTrackRef.current = audioTrack;
+        await attachAudioTrackToPeer(audioTrack);
+      }
+    }
+    setActiveMusic({ title: track.title, playing: true, isFile: false });
+  }
+
+  async function handleSelectMusicFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    stopSynthMusic();
+    const url = URL.createObjectURL(file);
+    setActiveMusic({ title: file.name, url, playing: true, isFile: true });
+    setTimeout(async () => {
+      const el = musicAudioElRef.current;
+      if (!el) return;
+      el.src = url;
+      try {
+        await el.play();
+        if (typeof el.captureStream === 'function') {
+          const track = el.captureStream().getAudioTracks()[0];
+          if (track) {
+            musicStreamTrackRef.current = track;
+            await attachAudioTrackToPeer(track);
+          }
+        }
+      } catch {}
+    }, 60);
+    e.target.value = '';
+  }
+
+  async function toggleMusicPlay() {
+    if (!activeMusic) return;
+    if (activeMusic.isFile && musicAudioElRef.current) {
+      if (musicAudioElRef.current.paused) {
+        await musicAudioElRef.current.play().catch(() => {});
+        setActiveMusic((prev) => (prev ? { ...prev, playing: true } : null));
+      } else {
+        musicAudioElRef.current.pause();
+        setActiveMusic((prev) => (prev ? { ...prev, playing: false } : null));
+        await restoreMicToPeer();
+      }
+      return;
+    }
+
+    if (activeMusic.playing) {
+      stopSynthMusic();
+      setActiveMusic((prev) => (prev ? { ...prev, playing: false } : null));
+      await restoreMicToPeer();
+    } else {
+      const found = PRESET_MUSIC.find((m) => m.title === activeMusic.title) || PRESET_MUSIC[0];
+      await playPresetMusic(found);
+    }
+  }
+
+  async function stopMusicCompletely() {
+    stopSynthMusic();
+    if (musicAudioElRef.current) {
+      musicAudioElRef.current.pause();
+      musicAudioElRef.current.removeAttribute('src');
+    }
+    setActiveMusic(null);
+    await restoreMicToPeer();
+  }
+
   function closePeerConnection() {
     if (pcRef.current) {
       pcRef.current.ontrack = null;
@@ -276,7 +416,17 @@ export default function App() {
 
     const localStream = await ensureLocalMedia();
     if (localStream) {
-      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+      const micTrack = localStream.getAudioTracks()[0];
+      if (micTrack) {
+        micTrack.enabled = micEnabled && !voiceMutedForPeer;
+      }
+      localStream.getTracks().forEach((track) => {
+        if (track.kind === 'audio' && musicStreamTrackRef.current && activeMusic?.playing) {
+          pc.addTrack(musicStreamTrackRef.current, localStream);
+        } else {
+          pc.addTrack(track, localStream);
+        }
+      });
     }
 
     pc.ontrack = (event) => {
@@ -426,6 +576,7 @@ export default function App() {
     });
 
     return () => {
+      stopSynthMusic();
       closePeerConnection();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((tr) => tr.stop());
@@ -475,24 +626,38 @@ export default function App() {
     if (!stream) return;
     const audioTrack = stream.getAudioTracks()[0];
     if (!audioTrack) return;
-    audioTrack.enabled = !audioTrack.enabled;
-    setMicEnabled(audioTrack.enabled);
+    const nextMic = !micEnabled;
+    audioTrack.enabled = nextMic && !voiceMutedForPeer;
+    setMicEnabled(nextMic);
   }
 
-  // Maksimal 1 ta edit video tanlash
+  // Narigi tomonga ovoz eshitilmasligi uchun ovoz o'chirgich
+  function toggleVoiceMuteForPeer() {
+    const nextMuted = !voiceMutedForPeer;
+    setVoiceMutedForPeer(nextMuted);
+    const stream = localStreamRef.current;
+    if (stream) {
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.enabled = !nextMuted && micEnabled;
+      }
+    }
+  }
+
+  // Maksimal 1 ta edit video tanlash (yuzingiz oynasida tushadi)
   function handleSelectEdit(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
-    setMyEdit({ url, name: file.name, paused: false });
+    setMyEdit({ url, name: file.name, paused: false, muted: true });
     setTimeout(() => {
-      editPlayerRef.current?.play().catch(() => {});
+      editVideoElRef.current?.play().catch(() => {});
     }, 50);
     e.target.value = '';
   }
 
   function toggleEditPlay() {
-    const vid = editPlayerRef.current;
+    const vid = editVideoElRef.current;
     if (!vid || !myEdit) return;
     if (vid.paused) {
       vid.play().catch(() => {});
@@ -503,7 +668,18 @@ export default function App() {
     }
   }
 
-  // Bir nechta rasm tanlash va almashtirish
+  function toggleEditMute() {
+    setMyEdit((prev) => {
+      if (!prev) return null;
+      const nextMuted = !prev.muted;
+      if (editVideoElRef.current) {
+        editVideoElRef.current.muted = nextMuted;
+      }
+      return { ...prev, muted: nextMuted };
+    });
+  }
+
+  // Bir nechta rasm tanlash va almashtirish (yuzingiz oynasida tushadi)
   function handleSelectPhotos(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -521,15 +697,15 @@ export default function App() {
     setPhotoIdx((prev) => (prev + delta + photos.length) % photos.length);
   }
 
-  // Stiker qo'shish (keyin xohlagan joyga yurguzib surish mumkin)
-  function addStickerToStage(sticker) {
-    setScreenStickers((prev) => [
+  // Stikerlarni yuzingiz oynasiga qo'shish (keyin xohlagan joyga yurguzish mumkin)
+  function addStickerToMyCam(sticker) {
+    setMyStickers((prev) => [
       ...prev.slice(-11),
       {
         id: `${Date.now()}-${Math.random()}`,
         sticker,
-        x: 20 + Math.floor(Math.random() * 55),
-        y: 20 + Math.floor(Math.random() * 50),
+        x: 22 + Math.floor(Math.random() * 52),
+        y: 22 + Math.floor(Math.random() * 48),
       },
     ]);
   }
@@ -579,12 +755,6 @@ export default function App() {
     e.target.value = '';
   }
 
-  function handleSendStickerInChat(sticker) {
-    if (status !== 'connected') return;
-    sendPayload({ kind: 'sticker', sticker, text: sticker });
-    setShowPicker(false);
-  }
-
   function handleRequestSavePartner() {
     if (status !== 'connected' || !partnerId) return;
     socketRef.current?.emit('save-request');
@@ -613,22 +783,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans relative">
-      {/* Yashirin fayl inputlari (Edit max 1 ta va Rasmlar) */}
-      <input
-        ref={editInputRef}
-        type="file"
-        accept="video/*"
-        onChange={handleSelectEdit}
-        className="hidden"
-      />
-      <input
-        ref={photosInputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={handleSelectPhotos}
-        className="hidden"
-      />
+      <input ref={editInputRef} type="file" accept="video/*" onChange={handleSelectEdit} className="hidden" />
+      <input ref={photosInputRef} type="file" accept="image/*" multiple onChange={handleSelectPhotos} className="hidden" />
+      <input ref={musicInputRef} type="file" accept="audio/*" onChange={handleSelectMusicFile} className="hidden" />
+      <audio ref={musicAudioElRef} loop className="hidden" />
 
       <header className="bg-slate-950 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs">
         <div className="flex items-center gap-2">
@@ -682,36 +840,15 @@ export default function App() {
       )}
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* CHAP USTUN: Suhbatdosh + stikerlarni yurguzib surish maydoni + pastki tugmalar */}
+        {/* CHAP USTUN: Suhbatdosh oynasi + 4 ta katta tugma */}
         <section className="flex flex-col gap-2.5">
-          <div
-            ref={stageBoxRef}
-            className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1 select-none"
-          >
+          <div className="relative bg-[#2b2e33] text-white rounded-xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[300px] sm:min-h-[430px] lg:flex-1">
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
               className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
-
-            {/* Xohlagan joyga yurguzib/surib qo'yiladigan stikerlar */}
-            {screenStickers.map((st) => (
-              <div
-                key={st.id}
-                onMouseDown={() => {
-                  dragStickerIdRef.current = st.id;
-                }}
-                onTouchStart={() => {
-                  dragStickerIdRef.current = st.id;
-                }}
-                style={{ left: `${st.x}%`, top: `${st.y}%` }}
-                className="absolute z-30 text-3xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
-                title="Surib ko‘chiring"
-              >
-                {st.sticker}
-              </div>
-            ))}
 
             {status === 'connected' && peerStage && (
               <>
@@ -725,7 +862,7 @@ export default function App() {
                   </div>
                 ))}
 
-                {(peerStage.editName || peerStage.photoName) && (
+                {(peerStage.editName || peerStage.photoName || peerStage.musicTitle) && (
                   <div className="absolute bottom-3 left-3 z-20 bg-black/75 border border-white/20 rounded-xl px-3 py-2 text-xs space-y-1">
                     {peerStage.editName && (
                       <div className="text-amber-300">
@@ -737,13 +874,16 @@ export default function App() {
                         Rasm ({(peerStage.photoIndex ?? 0) + 1}/{peerStage.photoTotal || 1}): {peerStage.photoName}
                       </div>
                     )}
+                    {peerStage.musicTitle && (
+                      <div className="text-emerald-300">♪ {peerStage.musicTitle}</div>
+                    )}
                   </div>
                 )}
               </>
             )}
 
             {!hasRemoteStream && (
-              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10 pointer-events-none">
+              <div className="px-6 py-8 text-center max-w-md flex flex-col items-center z-10">
                 <div className="w-20 h-20 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-3 shadow-md">
                   {status === 'searching' ? (
                     <Search className="w-9 h-9 text-emerald-400 animate-pulse" />
@@ -777,8 +917,8 @@ export default function App() {
             )}
           </div>
 
-          {/* 4 ta pastki tugma ("Davlat" va "Jinsingiz" o'rniga: 1 Edit video va Rasm almashtirish) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* 4 ta pastki tugma: Start/Next, Stop, Ovoz o'chirgich, Musiqa */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 relative">
             {status === 'idle' ? (
               <button
                 type="button"
@@ -809,43 +949,93 @@ export default function App() {
               <span>{t.stop}</span>
             </button>
 
+            {/* Ovoz o'chirgich: narigi tomonga ovoz eshitilmasligi uchun */}
             <button
               type="button"
-              onClick={() => editInputRef.current?.click()}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
+              onClick={toggleVoiceMuteForPeer}
+              className={`h-24 sm:h-28 rounded-2xl font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border cursor-pointer ${
+                voiceMutedForPeer
+                  ? 'bg-rose-600 text-white border-rose-300'
+                  : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
+              }`}
             >
-              <Film className="w-4 h-4 text-blue-600" />
-              <span>Edit (Max 1)</span>
-              <span className="text-[11px] text-slate-500 truncate max-w-full">
-                {myEdit ? myEdit.name : 'Tanlash'}
+              {voiceMutedForPeer ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5 text-blue-600" />}
+              <span>{voiceMutedForPeer ? 'Ovoz O‘chirilgan' : 'Ovoz O‘chirgich'}</span>
+              <span className="text-[11px] opacity-75">
+                {voiceMutedForPeer ? 'Narigi tomonga bormaydi' : 'Faol'}
               </span>
             </button>
 
+            {/* Narigi tomonga musiqa qo'yib berish */}
             <button
               type="button"
-              onClick={() => {
-                if (photos.length > 1) {
-                  switchPhoto(1);
-                } else {
-                  photosInputRef.current?.click();
-                }
-              }}
-              onDoubleClick={() => photosInputRef.current?.click()}
-              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
-              title="1 marta bosish: rasm almashtirish | 2 marta bosish: yangi rasm tanlash"
+              onClick={() => setShowMusicMenu((p) => !p)}
+              className="h-24 sm:h-28 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 cursor-pointer"
             >
-              <ImageIcon className="w-4 h-4 text-emerald-600" />
-              <span>{photos.length > 1 ? 'Rasm Almash' : 'Rasmlar'}</span>
-              <span className="text-[11px] text-slate-500">
-                {photos.length > 0 ? `${photoIdx + 1}/${photos.length}` : 'Tanlash'}
+              <Music className="w-5 h-5 text-emerald-600" />
+              <span>Musiqa</span>
+              <span className="text-[11px] text-slate-500 truncate max-w-[120px]">
+                {activeMusic ? activeMusic.title : 'Eshittirish'}
               </span>
             </button>
+
+            {showMusicMenu && (
+              <div className="absolute bottom-32 right-0 w-72 rounded-2xl bg-slate-900 text-white border border-white/20 shadow-2xl p-3 z-40 space-y-2 text-xs">
+                <div className="flex items-center justify-between font-semibold">
+                  <span>Narigi tomonga musiqa</span>
+                  <button
+                    type="button"
+                    onClick={() => musicInputRef.current?.click()}
+                    className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-[11px] cursor-pointer"
+                  >
+                    Fayl tanlash
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {PRESET_MUSIC.map((tr) => (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      onClick={() => playPresetMusic(tr)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span>{tr.title}</span>
+                      <Play className="w-3.5 h-3.5 text-emerald-400" />
+                    </button>
+                  ))}
+                </div>
+                {activeMusic && (
+                  <div className="pt-1.5 border-t border-white/10 flex items-center justify-between gap-1.5">
+                    <span className="truncate text-emerald-300">♪ {activeMusic.title}</span>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={toggleMusicPlay}
+                        className="px-2 py-1 rounded bg-white/15 cursor-pointer"
+                      >
+                        {activeMusic.playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopMusicCompletely}
+                        className="px-2 py-1 rounded bg-rose-600/80 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
-        {/* O'NG USTUN: Kamera + qoidalar + chat oynasi ichida sudraladigan rasm/edit ramka */}
+        {/* O'NG USTUN: Yuzingiz ko'rinadigan kamera oynasi (rasm, 1 edit video, stikerlar shu yerda) + chat */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-xl overflow-hidden">
-          <div className="relative h-56 sm:h-68 bg-[#5b5e62] flex items-center justify-center overflow-hidden">
+          <div
+            ref={localCamBoxRef}
+            className="relative h-60 sm:h-72 lg:flex-1 min-h-[250px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+          >
             <video
               ref={localVideoRef}
               autoPlay
@@ -854,7 +1044,7 @@ export default function App() {
               className={`w-full h-full object-cover scale-x-[-1] ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
             />
             {(mediaMode !== 'av' || !camEnabled) && (
-              <div className="text-center text-zinc-200 px-4">
+              <div className="text-center text-zinc-200 px-4 pointer-events-none">
                 <VideoOff className="w-8 h-8 mx-auto mb-1.5 text-zinc-300" />
                 <p className="text-xs sm:text-sm font-medium">
                   {mediaMode !== 'av' ? t.noCamera : t.camOff}
@@ -862,16 +1052,143 @@ export default function App() {
               </div>
             )}
 
-            {status === 'connected' && (
+            {/* Yuzingiz oynasida yurguzib/surib qo'yiladigan stikerlar */}
+            {myStickers.map((st) => (
+              <div
+                key={st.id}
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = st.id;
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = st.id;
+                }}
+                style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                className="absolute z-30 text-3xl sm:text-4xl cursor-grab active:cursor-grabbing -translate-x-1/2 -translate-y-1/2 drop-shadow-lg"
+                title="Surib joylashtiring"
+              >
+                {st.sticker}
+              </div>
+            ))}
+
+            {/* Yuzingiz oynasida saqlanadigan va sudraladigan 1 ta edit video yoki rasm + kichkina boshqaruv */}
+            {(myEdit || currentPhoto) && (
+              <div
+                onMouseDown={startDragMediaBox}
+                onTouchStart={startDragMediaBox}
+                style={{ left: `${mediaOverlayPos.x}px`, top: `${mediaOverlayPos.y}px` }}
+                className="absolute z-30 w-48 sm:w-52 rounded-xl bg-slate-950/90 text-white border border-white/30 shadow-2xl p-1.5 cursor-grab active:cursor-grabbing"
+              >
+                <div className="flex items-center justify-between text-[10px] text-slate-300 px-1 pb-1">
+                  <span className="truncate font-medium">
+                    {myEdit ? myEdit.name : `${photoIdx + 1}/${photos.length} • ${currentPhoto?.name}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMyEdit(null);
+                      setPhotos([]);
+                      setPhotoIdx(0);
+                    }}
+                    className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {myEdit ? (
+                  <div className="space-y-1">
+                    <video
+                      ref={editVideoElRef}
+                      src={myEdit.url}
+                      playsInline
+                      loop
+                      muted={myEdit.muted}
+                      className="w-full max-h-32 object-contain rounded-lg bg-black"
+                    />
+                    <div className="grid grid-cols-2 gap-1 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleEditPlay();
+                        }}
+                        className="py-1 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                        <span>{myEdit.paused ? t.play : t.pause}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleEditMute();
+                        }}
+                        className="py-1 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        {myEdit.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                        <span>{myEdit.muted ? 'Ovoz O‘ch' : 'Ovoz Yon'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  currentPhoto && (
+                    <div className="space-y-1">
+                      <img
+                        src={currentPhoto.url}
+                        alt={currentPhoto.name}
+                        className="w-full max-h-32 object-contain rounded-lg bg-black"
+                      />
+                      {photos.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            switchPhoto(1);
+                          }}
+                          className="w-full py-1 rounded bg-white/15 hover:bg-white/25 text-[10px] inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <span>Keyingi rasm ({photoIdx + 1}/{photos.length})</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
+            {/* Yuzingiz oynasidagi tezkor tugmalar: Edit (Max 1), Rasmlar */}
+            <div className="absolute top-3 left-3 z-30 flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={handleRequestSavePartner}
-                className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow cursor-pointer"
+                onClick={() => editInputRef.current?.click()}
+                className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
               >
-                <BookmarkPlus className="w-3.5 h-3.5" />
-                <span>{t.savePartner}</span>
+                <Film className="w-3.5 h-3.5 text-amber-300" />
+                <span>Edit (Max 1)</span>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => photosInputRef.current?.click()}
+                className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white text-xs font-medium border border-white/20 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-sky-300" />
+                <span>Rasmlar</span>
+              </button>
+              {status === 'connected' && (
+                <button
+                  type="button"
+                  onClick={handleRequestSavePartner}
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                  <span>{t.savePartner}</span>
+                </button>
+              )}
+            </div>
 
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 z-10 pointer-events-none">
               <button
@@ -926,146 +1243,52 @@ export default function App() {
             <p className="leading-snug">{t.rulesText}</p>
           </div>
 
-          {/* CHAT OYNASI ICHIDA: Xabarlar + xohlagan joyga sudraladigan rasm/edit ramka */}
-          <div
-            ref={chatBoxRef}
-            className="relative flex-1 min-h-[210px] max-h-64 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100"
-          >
-            {/* Chat oynasi ichida sudraladigan aniq rasm yoki 1 ta edit video ramkasi */}
-            {(currentPhoto || myEdit) && (
-              <div
-                onMouseDown={startCardDrag}
-                onTouchStart={startCardDrag}
-                style={{ left: `${cardPos.x}px`, top: `${cardPos.y}px` }}
-                className="absolute z-30 w-52 rounded-xl bg-slate-900/95 text-white border border-blue-400/60 shadow-2xl p-1.5 cursor-grab active:cursor-grabbing select-none"
-              >
-                <div className="flex items-center justify-between text-[10px] text-slate-300 px-1 pb-1">
-                  <span className="truncate font-medium">
-                    {myEdit ? `Edit: ${myEdit.name}` : `Rasm ${photoIdx + 1}/${photos.length}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMyEdit(null);
-                      setPhotos([]);
-                      setPhotoIdx(0);
-                    }}
-                    className="text-rose-300 hover:text-rose-200 cursor-pointer"
-                    title="Olib tashlash"
+          {/* Matnli chat xabarlari (faqat xabar/fayl yuborilganda) */}
+          {messages.length > 0 && (
+            <div className="max-h-44 overflow-y-auto px-3 py-2 space-y-2 bg-white border-t border-slate-100">
+              {messages.map((msg) => (
+                <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
+                  <div
+                    className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs sm:text-sm space-y-1.5 ${
+                      msg.sender === 'me'
+                        ? 'bg-blue-600 text-white'
+                        : msg.sender === 'system'
+                        ? 'bg-slate-100 text-slate-500'
+                        : 'bg-slate-100 text-slate-800'
+                    }`}
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
+                    {msg.kind === 'image' && msg.fileUrl && (
+                      <img src={msg.fileUrl} alt={msg.fileName} className="max-h-36 rounded-lg object-contain bg-black/5" />
+                    )}
+                    {msg.kind === 'video' && msg.fileUrl && (
+                      <video src={msg.fileUrl} controls className="max-h-40 rounded-lg bg-black object-contain" />
+                    )}
+                    {msg.kind === 'audio' && msg.fileUrl && (
+                      <audio src={msg.fileUrl} controls className="h-8 max-w-full" />
+                    )}
+                    {msg.text && <div className="break-words">{msg.text}</div>}
 
-                {myEdit ? (
-                  <div className="space-y-1">
-                    <video
-                      ref={editPlayerRef}
-                      src={myEdit.url}
-                      playsInline
-                      loop
-                      muted
-                      className="w-full max-h-36 object-contain rounded-lg bg-black"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleEditPlay();
-                      }}
-                      className="w-full py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                      <span>{myEdit.paused ? t.play : t.pause}</span>
-                    </button>
+                    {msg.fileUrl && (
+                      <a
+                        href={msg.fileUrl}
+                        download={msg.fileName || 'flowvip-media'}
+                        className={`inline-flex items-center gap-1 text-[11px] underline ${
+                          msg.sender === 'me' ? 'text-blue-100' : 'text-blue-600'
+                        }`}
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>{t.download}</span>
+                      </a>
+                    )}
                   </div>
-                ) : (
-                  currentPhoto && (
-                    <div className="space-y-1">
-                      <img
-                        src={currentPhoto.url}
-                        alt={currentPhoto.name}
-                        className="w-full max-h-36 object-contain rounded-lg bg-black"
-                      />
-                      {photos.length > 1 && (
-                        <div className="flex items-center justify-between text-[11px]">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              switchPhoto(-1);
-                            }}
-                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer"
-                          >
-                            <ChevronLeft className="w-3 h-3" />
-                          </button>
-                          <span>
-                            {photoIdx + 1}/{photos.length}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              switchPhoto(1);
-                            }}
-                            className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer"
-                          >
-                            <ChevronRight className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                )}
-              </div>
-            )}
-
-            {messages.map((msg) => (
-              <div key={msg.id} className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}>
-                <div
-                  className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs sm:text-sm space-y-1.5 ${
-                    msg.sender === 'me'
-                      ? 'bg-blue-600 text-white'
-                      : msg.sender === 'system'
-                      ? 'bg-slate-100 text-slate-500'
-                      : 'bg-slate-100 text-slate-800'
-                  }`}
-                >
-                  {msg.kind === 'image' && msg.fileUrl && (
-                    <img src={msg.fileUrl} alt={msg.fileName} className="max-h-40 rounded-lg object-contain bg-black/5" />
-                  )}
-                  {msg.kind === 'video' && msg.fileUrl && (
-                    <video src={msg.fileUrl} controls className="max-h-44 rounded-lg bg-black object-contain" />
-                  )}
-                  {msg.kind === 'audio' && msg.fileUrl && (
-                    <audio src={msg.fileUrl} controls className="h-8 max-w-full" />
-                  )}
-                  {msg.kind === 'sticker' ? (
-                    <span className="text-3xl leading-none block">{msg.sticker}</span>
-                  ) : (
-                    msg.text && <div className="break-words">{msg.text}</div>
-                  )}
-
-                  {msg.fileUrl && (
-                    <a
-                      href={msg.fileUrl}
-                      download={msg.fileName || 'flowvip-media'}
-                      className={`inline-flex items-center gap-1 text-[11px] underline ${
-                        msg.sender === 'me' ? 'text-blue-100' : 'text-blue-600'
-                      }`}
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>{t.download}</span>
-                    </a>
-                  )}
+                  <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
                 </div>
-                <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
-              </div>
-            ))}
-            <div ref={chatEndRef} />
-          </div>
+              ))}
+              <div ref={chatEndRef} />
+            </div>
+          )}
 
+          {/* Chat form + stikerlar (yuzingiz oynasiga qo'yiladi va suriladi) */}
           <form onSubmit={handleSendMessage} className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2">
             <input
               ref={fileInputRef}
@@ -1082,8 +1305,8 @@ export default function App() {
                     key={st}
                     type="button"
                     onClick={() => {
-                      addStickerToStage(st);
-                      handleSendStickerInChat(st);
+                      addStickerToMyCam(st);
+                      setShowPicker(false);
                     }}
                     className="hover:scale-125 transition text-lg cursor-pointer"
                   >
