@@ -39,10 +39,18 @@ import AccountModal from './components/AccountModal';
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL || 'http://localhost:3001';
 
+const TURN_URL = import.meta.env.VITE_TURN_URL;
+const TURN_USER = import.meta.env.VITE_TURN_USER;
+const TURN_PASS = import.meta.env.VITE_TURN_PASS;
+
 const RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    // TURN bo'lmasa, turli tarmoqdagi (telefon mobil internet + kompyuter Wi-Fi) qurilmalar ko'p hollarda ulanmaydi
+    ...(TURN_URL
+      ? [{ urls: TURN_URL.split(','), username: TURN_USER, credential: TURN_PASS }]
+      : []),
   ],
 };
 
@@ -121,6 +129,7 @@ export default function App() {
   const pcRef = useRef(null);
   const partnerIdRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
+  const pcReadyRef = useRef(null);
   const chatEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const editInputRef = useRef(null);
@@ -429,6 +438,7 @@ export default function App() {
       pcRef.current = null;
     }
     partnerIdRef.current = null;
+    pcReadyRef.current = null;
     setPartnerId(null);
     pendingCandidatesRef.current = [];
     setHasRemoteStream(false);
@@ -441,16 +451,26 @@ export default function App() {
     partnerIdRef.current = remoteId;
     setPartnerId(remoteId);
 
+    // MUHIM: avval kamera/mikrofon tayyor bo'lsin, keyin PeerConnection yaratamiz.
+    // Aks holda offer kelganda treklar hali qo'shilmagan bo'ladi va video bir tomonga ketmaydi.
+    const localStream = await ensureLocalMedia();
+    if (partnerIdRef.current !== remoteId) return; // bu orada suhbatdosh almashgan
+
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pcRef.current = pc;
 
+    const remoteStream = new MediaStream();
+
     pc.ontrack = (event) => {
-      const stream = event.streams?.[0] || new MediaStream([event.track]);
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = stream;
-        remoteVideoRef.current.play().catch(() => {});
-        setHasRemoteStream(true);
+      if (!remoteStream.getTracks().includes(event.track)) {
+        remoteStream.addTrack(event.track);
       }
+      const el = remoteVideoRef.current;
+      if (el) {
+        if (el.srcObject !== remoteStream) el.srcObject = remoteStream;
+        el.play().catch(() => {});
+      }
+      setHasRemoteStream(true);
     };
 
     pc.onicecandidate = (event) => {
@@ -473,8 +493,7 @@ export default function App() {
       }
     };
 
-    const localStream = await ensureLocalMedia();
-    if (localStream && pcRef.current === pc) {
+    if (localStream) {
       const micTrack = localStream.getAudioTracks()[0];
       if (micTrack) {
         micTrack.enabled = micEnabled && !voiceMutedForPeer;
@@ -488,12 +507,12 @@ export default function App() {
       });
     }
 
-    if (isInitiator && pcRef.current === pc) {
+    if (isInitiator) {
       const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
       await pc.setLocalDescription(offer);
       socketRef.current?.emit('webrtc-signal', {
         to: remoteId,
-        signal: { type: 'offer', sdp: offer },
+        signal: { type: 'offer', sdp: pc.localDescription },
       });
     }
   }
@@ -519,7 +538,8 @@ export default function App() {
       ]);
       setStatus('connected');
       socket.emit('stage-sync', myStageRef.current);
-      await createPeerConnection(pId, initiator);
+      pcReadyRef.current = createPeerConnection(pId, initiator);
+      await pcReadyRef.current;
     });
 
     socket.on('stage-sync', (stageData) => {
@@ -559,7 +579,12 @@ export default function App() {
     socket.on('webrtc-signal', async ({ from, signal }) => {
       if (!signal) return;
       if (signal.type === 'offer') {
-        if (!pcRef.current || partnerIdRef.current !== from) await createPeerConnection(from, false);
+        if (partnerIdRef.current === from && pcReadyRef.current) {
+          await pcReadyRef.current; // PeerConnection tayyor bo'lguncha kutamiz
+        } else {
+          pcReadyRef.current = createPeerConnection(from, false);
+          await pcReadyRef.current;
+        }
         const pc = pcRef.current;
         if (!pc) return;
         await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
@@ -569,7 +594,7 @@ export default function App() {
         }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        socketRef.current?.emit('webrtc-signal', { to: from, signal: { type: 'answer', sdp: answer } });
+        socketRef.current?.emit('webrtc-signal', { to: from, signal: { type: 'answer', sdp: pc.localDescription } });
       } else if (signal.type === 'answer') {
         const pc = pcRef.current;
         if (!pc) return;
