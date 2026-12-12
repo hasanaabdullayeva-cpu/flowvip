@@ -27,6 +27,7 @@ import {
   Flag,
   RefreshCw,
   X,
+  FlipHorizontal2,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 
@@ -69,8 +70,11 @@ export default function App() {
   const [mediaMode, setMediaMode] = useState('av');
   const [mediaNotice, setMediaNotice] = useState('');
 
+  // Haqiqiy ishlaydigan sozlamalar
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
+  const [mirrorCam, setMirrorCam] = useState(true);
+  const [videoQuality, setVideoQuality] = useState('hd'); // 'hd' | 'sd'
   const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
@@ -79,17 +83,17 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
 
-  // 1 ta edit video (joylangach ixcham tugma bo'lib turadi, bosilganda tugmalari chiqadi)
+  // 1 ta edit video (joylangach ixcham tugma, bosilganda tugmalari chiqadi)
   const [myEdit, setMyEdit] = useState(null);
   const [editExpanded, setEditExpanded] = useState(false);
-  const [editBoxPos, setEditBoxPos] = useState({ x: 12, y: 52 });
+  const [editBoxPos, setEditBoxPos] = useState({ x: 10, y: 10 });
 
-  // Ko'p rasm qo'shish mumkin, ekranda 1 tasi ko'rinadi (joylangach ixcham yorliq bo'lib turadi)
+  // Ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi (joylangach ixcham yorliq)
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [photoExpanded, setPhotoExpanded] = useState(false);
   const [photoAsVideo, setPhotoAsVideo] = useState(false);
-  const [photoBoxPos, setPhotoBoxPos] = useState({ x: 12, y: 92 });
+  const [photoBoxPos, setPhotoBoxPos] = useState({ x: 10, y: 48 });
 
   // Ekranga yopishadigan stikerlar
   const [myStickers, setMyStickers] = useState([]);
@@ -139,6 +143,12 @@ export default function App() {
     stickers: [],
   });
 
+  function emitStageToPeer() {
+    if (statusRef.current === 'connected' && socketRef.current?.connected) {
+      socketRef.current.emit('stage-sync', myStageRef.current);
+    }
+  }
+
   useEffect(() => {
     tRef.current = t;
     localStorage.setItem('flowvip_lang', lang);
@@ -146,6 +156,9 @@ export default function App() {
 
   useEffect(() => {
     statusRef.current = status;
+    if (status === 'connected') {
+      emitStageToPeer();
+    }
   }, [status]);
 
   useEffect(() => {
@@ -161,10 +174,8 @@ export default function App() {
       musicTitle: activeMusic?.playing ? activeMusic.title : null,
       stickers: myStickers,
     };
-    if (status === 'connected' && socketRef.current?.connected) {
-      socketRef.current.emit('stage-sync', myStageRef.current);
-    }
-  }, [myEdit, currentPhoto, photoIdx, photos.length, photoAsVideo, activeMusic, myStickers, status]);
+    emitStageToPeer();
+  }, [myEdit, currentPhoto, photoIdx, photos.length, photoAsVideo, activeMusic, myStickers]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -206,15 +217,15 @@ export default function App() {
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
       if (dragTargetRef.current === 'editBox') {
-        const boxW = Math.min(184, rect.width - 16);
-        const boxH = 140;
+        const boxW = Math.min(180, rect.width - 16);
+        const boxH = 120;
         setEditBoxPos({
           x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
           y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
         });
       } else if (dragTargetRef.current === 'photoBox') {
-        const boxW = Math.min(184, rect.width - 16);
-        const boxH = 140;
+        const boxW = Math.min(180, rect.width - 16);
+        const boxH = 120;
         setPhotoBoxPos({
           x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
           y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
@@ -259,6 +270,12 @@ export default function App() {
     };
   }
 
+  function getVideoConstraints(quality = videoQuality) {
+    return quality === 'sd'
+      ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+      : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
+  }
+
   async function ensureLocalMedia() {
     if (localStreamRef.current) return localStreamRef.current;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -268,7 +285,7 @@ export default function App() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: getVideoConstraints(videoQuality),
         audio: true,
       });
       localStreamRef.current = stream;
@@ -285,6 +302,41 @@ export default function App() {
       setMediaMode('text-only');
       setMediaNotice(tRef.current.noCamera);
       return null;
+    }
+  }
+
+  async function applyVideoQuality(nextQuality) {
+    setVideoQuality(nextQuality);
+    const stream = localStreamRef.current;
+    const oldVideoTrack = stream?.getVideoTracks()?.[0];
+    if (!stream || !oldVideoTrack) return;
+
+    try {
+      await oldVideoTrack.applyConstraints(getVideoConstraints(nextQuality));
+    } catch {
+      if (navigator.mediaDevices?.getUserMedia) {
+        try {
+          const fresh = await navigator.mediaDevices.getUserMedia({
+            video: getVideoConstraints(nextQuality),
+            audio: false,
+          });
+          const newTrack = fresh.getVideoTracks()[0];
+          if (newTrack) {
+            newTrack.enabled = camEnabled;
+            stream.removeTrack(oldVideoTrack);
+            oldVideoTrack.stop();
+            stream.addTrack(newTrack);
+            if (localVideoRef.current) {
+              localVideoRef.current.srcObject = stream;
+              localVideoRef.current.play().catch(() => {});
+            }
+            const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video');
+            if (sender) {
+              await sender.replaceTrack(newTrack);
+            }
+          }
+        } catch {}
+      }
     }
   }
 
@@ -468,6 +520,7 @@ export default function App() {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         setHasRemoteStream(true);
+        emitStageToPeer();
         if (remoteVideoRef.current?.srcObject) {
           remoteVideoRef.current.play().catch(() => {});
         }
@@ -509,7 +562,10 @@ export default function App() {
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => setServerWaking(false));
+    socket.on('connect', () => {
+      setServerWaking(false);
+      emitStageToPeer();
+    });
     socket.on('connect_error', () => setServerWaking(true));
     socket.on('disconnect', () => {
       if (statusRef.current !== 'idle') setServerWaking(true);
@@ -538,6 +594,7 @@ export default function App() {
       socket.emit('stage-sync', myStageRef.current);
       pcReadyRef.current = createPeerConnection(pId, initiator);
       await pcReadyRef.current;
+      socket.emit('stage-sync', myStageRef.current);
     });
 
     socket.on('stage-sync', (stageData) => {
@@ -596,6 +653,7 @@ export default function App() {
           to: from,
           signal: { type: 'answer', sdp: pc.localDescription },
         });
+        socketRef.current?.emit('stage-sync', myStageRef.current);
       } else if (signal.type === 'answer') {
         const pc = pcRef.current;
         if (!pc) return;
@@ -604,6 +662,7 @@ export default function App() {
           const cand = pendingCandidatesRef.current.shift();
           await pc.addIceCandidate(new RTCIceCandidate(cand));
         }
+        socketRef.current?.emit('stage-sync', myStageRef.current);
       } else if (signal.type === 'ice-candidate' && signal.candidate) {
         const pc = pcRef.current;
         if (pc && pc.remoteDescription) {
@@ -711,7 +770,7 @@ export default function App() {
     if (!file) return;
     const url = URL.createObjectURL(file);
     setEditExpanded(false);
-    if (file.size <= 4 * 1024 * 1024) {
+    if (file.size <= 5 * 1024 * 1024) {
       const reader = new FileReader();
       reader.onload = () => {
         setMyEdit({ url, dataUrl: reader.result, name: file.name, paused: false, muted: true });
@@ -765,7 +824,7 @@ export default function App() {
         (f) =>
           new Promise((resolve) => {
             const url = URL.createObjectURL(f);
-            if (f.size <= 3 * 1024 * 1024) {
+            if (f.size <= 4 * 1024 * 1024) {
               const reader = new FileReader();
               reader.onload = () => resolve({ name: f.name, url, dataUrl: reader.result });
               reader.onerror = () => resolve({ name: f.name, url, dataUrl: null });
@@ -824,7 +883,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen lg:h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
       <style>{`
         @keyframes photoMotion {
           0% { transform: scale(1) translate(0, 0); }
@@ -835,11 +894,11 @@ export default function App() {
           animation: photoMotion 4.5s ease-in-out infinite;
         }
         @keyframes settingsPop {
-          0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+          0% { opacity: 0; transform: scale(0.94) translateY(10px); }
           100% { opacity: 1; transform: scale(1) translateY(0); }
         }
         .settings-panel-enter {
-          animation: settingsPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          animation: settingsPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
       `}</style>
 
@@ -849,14 +908,14 @@ export default function App() {
       <audio ref={musicAudioElRef} loop className="hidden" />
 
       {/* Yuqori panel */}
-      <header className="bg-slate-950 text-white px-3 py-2 flex items-center justify-between gap-2 border-b border-white/10 text-xs">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          <span className="font-bold text-sm">{t.brand}</span>
-          <span className="text-slate-400 hidden sm:inline">• {t.subtitle}</span>
+      <header className="bg-slate-950 text-white px-3 py-2 flex items-center justify-between gap-2 border-b border-white/10 text-xs shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
+          <span className="font-bold text-sm truncate">{t.brand}</span>
+          <span className="text-slate-400 hidden sm:inline truncate">• {t.subtitle}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="flex items-center bg-white/10 rounded-lg p-0.5">
             {['en', 'ru'].map((code) => (
               <button
@@ -872,7 +931,7 @@ export default function App() {
             ))}
           </div>
 
-          <span className="bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full text-[11px] font-medium">
+          <span className="bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-full text-[11px] font-medium whitespace-nowrap">
             {t.onlineBadge(onlineCount)}
           </span>
 
@@ -881,7 +940,7 @@ export default function App() {
               type="button"
               onClick={handleReportPartner}
               title={t.reportBtn}
-              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
             >
               <Flag className="w-3 h-3" />
               <span>{t.reportBtn}</span>
@@ -892,14 +951,14 @@ export default function App() {
 
       {/* Server uyg'onish xabari */}
       {serverWaking && (
-        <div className="bg-indigo-950 text-indigo-100 px-3 py-2 text-xs flex items-center justify-center gap-2 border-b border-indigo-500/30">
+        <div className="bg-indigo-950 text-indigo-100 px-3 py-1.5 text-xs flex items-center justify-center gap-2 border-b border-indigo-500/30 shrink-0">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
           <span>{t.wakingServer}</span>
         </div>
       )}
 
       {mediaNotice && (
-        <div className="bg-amber-950 text-amber-200 px-3 py-1.5 text-xs flex justify-between items-center">
+        <div className="bg-amber-950 text-amber-200 px-3 py-1 text-xs flex justify-between items-center shrink-0">
           <span>{mediaNotice}</span>
           <button type="button" onClick={ensureLocalMedia} className="underline cursor-pointer">
             {t.settingsBtn}
@@ -907,11 +966,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Asosiy 2 ustunli Chatruletka maketi */}
-      <main className="flex-1 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3">
-        {/* CHAP USTUN: Suhbatdosh oynasi + 4 tugma */}
-        <section className="flex flex-col gap-2.5">
-          <div className="relative bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[36vh] min-h-[240px] sm:min-h-[380px] lg:h-auto lg:flex-1">
+      {/* Asosiy 2 ekranli maket: Desktop'da 2 ustun (aralashmaydi), Mobilda 2 ekran aniq + tugmalar pastda qulay joyda */}
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-24 lg:pb-3">
+        {/* 1-EKRAN: Suhbatdosh videosi */}
+        <section className="flex flex-col min-h-0">
+          <div className="relative flex-1 bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[28vh] min-h-[185px] sm:min-h-[260px] lg:h-full">
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -919,37 +978,38 @@ export default function App() {
               className={`w-full h-full object-contain ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
+            {/* Suhbatdosh ekranga qo'ygan stikerlar, 1 ta edit va 1 ta rasm narigi tomonga ko'rinadi */}
             {status === 'connected' && peerStage && (
               <>
                 {(peerStage.stickers || []).map((st) => (
                   <div
                     key={`peer-st-${st.id}`}
                     style={{ left: `${st.x}%`, top: `${st.y}%` }}
-                    className="absolute z-20 text-3xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
+                    className="absolute z-20 text-2xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
                   >
                     {st.sticker}
                   </div>
                 ))}
 
                 {peerStage.editDataUrl && (
-                  <div className="absolute top-3 left-3 z-20 w-32 sm:w-40 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1">
+                  <div className="absolute top-2.5 left-2.5 z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1">
                     <video
                       src={peerStage.editDataUrl}
                       autoPlay
                       loop
                       muted
                       playsInline
-                      className="w-full max-h-24 object-contain rounded-lg"
+                      className="w-full max-h-20 sm:max-h-24 object-contain rounded-lg"
                     />
                   </div>
                 )}
 
                 {peerStage.photoDataUrl && (
-                  <div className="absolute bottom-3 left-3 z-20 w-32 sm:w-40 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden">
+                  <div className="absolute bottom-2.5 left-2.5 z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden">
                     <img
                       src={peerStage.photoDataUrl}
                       alt={peerStage.photoName || 'Photo'}
-                      className={`w-full max-h-24 object-contain rounded-lg ${
+                      className={`w-full max-h-20 sm:max-h-24 object-contain rounded-lg ${
                         peerStage.photoAsVideo ? 'photo-as-video-anim' : ''
                       }`}
                     />
@@ -957,7 +1017,7 @@ export default function App() {
                 )}
 
                 {peerStage.musicTitle && (
-                  <div className="absolute top-3 right-3 z-20 bg-black/75 border border-white/25 rounded-full px-2.5 py-1 text-[11px] text-emerald-300">
+                  <div className="absolute top-2.5 right-2.5 z-20 bg-black/75 border border-white/25 rounded-full px-2.5 py-1 text-[11px] text-emerald-300">
                     ♪ {peerStage.musicTitle}
                   </div>
                 )}
@@ -965,33 +1025,33 @@ export default function App() {
             )}
 
             {!hasRemoteStream && (
-              <div className="px-4 py-5 text-center max-w-md flex flex-col items-center z-10">
-                <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-2.5 shadow-md">
+              <div className="px-3 py-3 text-center max-w-md flex flex-col items-center z-10">
+                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
                   {status === 'searching' ? (
-                    <Search className="w-7 h-7 sm:w-9 sm:h-9 text-emerald-400 animate-pulse" />
+                    <Search className="w-5 h-5 sm:w-8 sm:h-8 text-emerald-400 animate-pulse" />
                   ) : (
-                    <Sparkles className="w-7 h-7 sm:w-9 sm:h-9 text-white" />
+                    <Sparkles className="w-5 h-5 sm:w-8 sm:h-8 text-white" />
                   )}
                 </div>
-                <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">{t.brand}</h1>
-                <div className="mt-1.5 inline-flex items-center gap-2 text-xs text-slate-200 bg-black/25 px-3 py-1 rounded-full border border-white/10">
+                <h1 className="text-xl sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
+                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/25 px-2.5 py-0.5 rounded-full border border-white/10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <span>{t.onlineUsers(onlineCount)}</span>
                 </div>
-                <p className="mt-2 text-xs text-slate-300 max-w-xs leading-relaxed">
+                <p className="mt-1.5 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
                   {status === 'idle'
                     ? t.idleDesc
                     : status === 'searching'
                     ? t.searchingDesc
                     : t.connectedDesc}
                 </p>
-                <div className="mt-3 hidden sm:flex gap-2 justify-center">
-                  <div className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
+                <div className="mt-2.5 hidden sm:flex gap-2 justify-center">
+                  <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Web & Mobile</span>
                   </div>
-                  <div className="px-3 py-1.5 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-sky-400" />
+                  <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
                     <span>EN / RU</span>
                   </div>
                 </div>
@@ -999,13 +1059,13 @@ export default function App() {
             )}
           </div>
 
-          {/* 4 ta asosiy tugma */}
-          <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+          {/* Desktop pastki 4 tugma */}
+          <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
             {status === 'idle' ? (
               <button
                 type="button"
                 onClick={handleStartSearch}
-                className="h-20 sm:h-24 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-xs sm:text-base flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <Search className="w-5 h-5" />
                 <span>{t.start}</span>
@@ -1014,7 +1074,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-20 sm:h-24 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-xs sm:text-base flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
               >
                 <SkipForward className="w-5 h-5" />
                 <span>{t.next}</span>
@@ -1025,7 +1085,7 @@ export default function App() {
               type="button"
               onClick={handleStop}
               disabled={status === 'idle'}
-              className="h-20 sm:h-24 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-xs sm:text-base flex flex-col items-center justify-center gap-1 shadow-md border border-white/40 cursor-pointer"
+              className="h-20 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/40 cursor-pointer"
             >
               <Square className="w-5 h-5" />
               <span>{t.stop}</span>
@@ -1034,7 +1094,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleVoiceMuteForPeer}
-              className={`h-20 sm:h-24 rounded-2xl font-semibold text-[11px] sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-1.5 text-center cursor-pointer ${
+              className={`h-20 rounded-2xl font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border px-2 text-center cursor-pointer ${
                 voiceMutedForPeer
                   ? 'bg-rose-600 text-white border-rose-300'
                   : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
@@ -1042,7 +1102,7 @@ export default function App() {
             >
               {voiceMutedForPeer ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5 text-blue-600" />}
               <span className="leading-tight">{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
-              <span className="text-[9px] sm:text-[10px] opacity-75 hidden sm:inline">
+              <span className="text-[10px] opacity-75">
                 {voiceMutedForPeer ? t.voiceMutedHint : t.voiceActiveHint}
               </span>
             </button>
@@ -1050,7 +1110,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowSettings((prev) => !prev)}
-              className={`h-20 sm:h-24 rounded-2xl font-semibold text-[11px] sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-1.5 text-center cursor-pointer transition ${
+              className={`h-20 rounded-2xl font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border px-2 text-center cursor-pointer transition ${
                 showSettings
                   ? 'bg-slate-900 text-white border-slate-700'
                   : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
@@ -1058,31 +1118,31 @@ export default function App() {
             >
               <SlidersHorizontal className="w-5 h-5 text-indigo-600" />
               <span>{t.settingsBtn}</span>
-              <span className="text-[9px] sm:text-[10px] opacity-75 hidden sm:inline">{t.settingsHint}</span>
+              <span className="text-[10px] opacity-75">{t.settingsHint}</span>
             </button>
           </div>
         </section>
 
-        {/* O'NG USTUN: Katta va to'silmagan kamera oynasi + ixcham qoidalar/chat */}
-        <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
+        {/* 2-EKRAN: O'z kamerangiz + Sozlamalar + Chat */}
+        <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
           <div
             ref={localCamBoxRef}
-            className="relative flex-1 min-h-[280px] sm:min-h-[360px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            className="relative flex-1 min-h-[185px] sm:min-h-[250px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
               autoPlay
               playsInline
               muted
-              className={`w-full h-full object-cover scale-x-[-1] ${
+              className={`w-full h-full object-cover ${mirrorCam ? 'scale-x-[-1]' : ''} ${
                 mediaMode === 'av' && camEnabled ? 'block' : 'hidden'
               }`}
             />
 
             {(mediaMode !== 'av' || !camEnabled) && (
               <div className="text-center text-zinc-200 px-4 pointer-events-none">
-                <VideoOff className="w-8 h-8 mx-auto mb-1.5 text-zinc-300" />
-                <p className="text-xs sm:text-sm font-medium">
+                <VideoOff className="w-7 h-7 mx-auto mb-1 text-zinc-300" />
+                <p className="text-xs font-medium">
                   {mediaMode !== 'av' ? t.noCamera : t.camOff}
                 </p>
               </div>
@@ -1104,7 +1164,7 @@ export default function App() {
                     e.stopPropagation();
                     dragTargetRef.current = st.id;
                   }}
-                  className="text-3xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
+                  className="text-2xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
                   title={t.dragHint}
                 >
                   {st.sticker}
@@ -1123,14 +1183,14 @@ export default function App() {
               </div>
             ))}
 
-            {/* 1 TA EDIT VIDEO: joylangach ixcham tugma/yorliq bo'lib turadi, bosilganda tugmalari ochiladi */}
+            {/* 1 TA EDIT VIDEO: joylangach ixcham tugma, bosilganda tugmalari chiqadi */}
             {myEdit && (
               <div
                 onMouseDown={(e) => startDragBox('editBox', editBoxPos, e)}
                 onTouchStart={(e) => startDragBox('editBox', editBoxPos, e)}
                 style={{ left: `${editBoxPos.x}px`, top: `${editBoxPos.y}px` }}
                 className={`absolute z-30 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl cursor-grab active:cursor-grabbing transition-all ${
-                  editExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1.5'
+                  editExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5 text-[10px]">
@@ -1203,14 +1263,14 @@ export default function App() {
               </div>
             )}
 
-            {/* 1 TA RASM: joylangach ixcham yorliq bo'lib turadi, bosilganda rasm va tugmalari ochiladi */}
+            {/* 1 TA RASM: joylangach ixcham yorliq, bosilganda rasm va tugmalari chiqadi */}
             {currentPhoto && (
               <div
                 onMouseDown={(e) => startDragBox('photoBox', photoBoxPos, e)}
                 onTouchStart={(e) => startDragBox('photoBox', photoBoxPos, e)}
                 style={{ left: `${photoBoxPos.x}px`, top: `${photoBoxPos.y}px` }}
                 className={`absolute z-30 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl cursor-grab active:cursor-grabbing transition-all ${
-                  photoExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1.5'
+                  photoExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5 text-[10px]">
@@ -1291,13 +1351,13 @@ export default function App() {
               </div>
             )}
 
-            {/* SOZLAMALAR PANELI — silliq animatsiya bilan ochiladi */}
+            {/* SOZLAMALAR PANELI — chiroyli animatsiya va real ishlaydigan sozlamalar */}
             {showSettings && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="settings-panel-enter absolute inset-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 overflow-y-auto space-y-3 text-xs shadow-2xl"
+                className="settings-panel-enter absolute inset-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 overflow-y-auto space-y-2.5 text-xs shadow-2xl"
               >
-                <div className="flex items-center justify-between border-b border-white/15 pb-2">
+                <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
                   <span className="font-bold text-sm">{t.settingsBtn}</span>
                   <button
                     type="button"
@@ -1308,12 +1368,13 @@ export default function App() {
                   </button>
                 </div>
 
+                {/* Kamera va Mikrofon */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={toggleCamera}
                     disabled={mediaMode !== 'av'}
-                    className="py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
+                    className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
                   >
                     {camEnabled ? <Video className="w-4 h-4 text-emerald-400" /> : <VideoOff className="w-4 h-4 text-rose-400" />}
                     <span>{camEnabled ? t.camOn : t.camOffShort}</span>
@@ -1323,13 +1384,45 @@ export default function App() {
                     type="button"
                     onClick={toggleMic}
                     disabled={mediaMode !== 'av'}
-                    className="py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
+                    className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
                   >
                     {micEnabled ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4 text-rose-400" />}
                     <span>{micEnabled ? t.micOn : t.micOffShort}</span>
                   </button>
                 </div>
 
+                {/* Real sozlamalar: Mirror kamera va Video sifati */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMirrorCam((prev) => !prev)}
+                    className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1.5 font-medium cursor-pointer ${
+                      mirrorCam
+                        ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-200'
+                        : 'bg-white/10 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <FlipHorizontal2 className="w-4 h-4" />
+                    <span>{t.mirrorLabel}</span>
+                  </button>
+
+                  <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
+                    {['hd', 'sd'].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => applyVideoQuality(q)}
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          videoQuality === q ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {q === 'hd' ? t.qualityHd : t.qualitySd}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 1 ta Edit video va Ko'p Rasmlar */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1337,7 +1430,7 @@ export default function App() {
                       editInputRef.current?.click();
                       setShowSettings(false);
                     }}
-                    className="py-2 px-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
+                    className="py-2 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
                   >
                     <Film className="w-4 h-4" />
                     <span>{t.editBtn}</span>
@@ -1349,14 +1442,15 @@ export default function App() {
                       photosInputRef.current?.click();
                       setShowSettings(false);
                     }}
-                    className="py-2 px-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
+                    className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
                   >
                     <ImageIcon className="w-4 h-4" />
                     <span>{t.photosBtn}</span>
                   </button>
                 </div>
 
-                <div className="space-y-1.5 border-t border-white/10 pt-2">
+                {/* Ekranga stiker yopishtirish (narigi tarafga ham ko'rinadi) */}
+                <div className="space-y-1 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-300">
                     <span>{t.screenStickerTitle}</span>
                     {myStickers.length > 0 && (
@@ -1375,7 +1469,7 @@ export default function App() {
                         key={`screen-${st}`}
                         type="button"
                         onClick={() => addStickerToScreen(st)}
-                        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-lg flex items-center justify-center cursor-pointer"
+                        className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-base flex items-center justify-center cursor-pointer"
                       >
                         {st}
                       </button>
@@ -1383,7 +1477,8 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5 border-t border-white/10 pt-2">
+                {/* Musiqani narigi tarafga eshittirish */}
+                <div className="space-y-1 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-slate-300 flex items-center gap-1">
                       <Music className="w-3.5 h-3.5 text-emerald-400" />
@@ -1404,7 +1499,7 @@ export default function App() {
                         key={tr.id}
                         type="button"
                         onClick={() => playPresetMusic(tr)}
-                        className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] truncate cursor-pointer"
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] truncate cursor-pointer"
                       >
                         ▶ {tr.title}
                       </button>
@@ -1412,7 +1507,7 @@ export default function App() {
                   </div>
 
                   {activeMusic && (
-                    <div className="flex items-center justify-between bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1.5">
+                    <div className="flex items-center justify-between bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1">
                       <span className="truncate text-emerald-200 text-[11px]">♪ {activeMusic.title}</span>
                       <div className="flex gap-1">
                         <button
@@ -1438,16 +1533,16 @@ export default function App() {
           </div>
 
           {/* Qisqa qoida satri */}
-          <div className="px-3 py-1.5 bg-[#dfeaf5] border-t border-slate-200 flex items-center gap-2 text-[11px] sm:text-xs text-slate-700">
-            <div className="w-5 h-5 rounded bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-xs">
+          <div className="px-3 py-1 bg-[#dfeaf5] border-t border-slate-200 flex items-center gap-2 text-[11px] text-slate-700 shrink-0">
+            <div className="w-4 h-4 rounded bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-[10px]">
               F
             </div>
-            <p className="leading-snug">{t.rulesText}</p>
+            <p className="truncate">{t.rulesText}</p>
           </div>
 
-          {/* Yozishma oynasi — faqat xabar bo'lganda va ixcham balandlikda ko'rinadi */}
+          {/* Yozishma oynasi — ixcham va faqat xabar bo'lganda ko'rinadi, ekranlarni to'smaydi */}
           {messages.length > 0 && (
-            <div className="max-h-28 overflow-y-auto px-3 py-1.5 space-y-1 bg-white border-t border-slate-100">
+            <div className="max-h-24 overflow-y-auto px-3 py-1.5 space-y-1 bg-white border-t border-slate-100 shrink-0">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -1471,13 +1566,13 @@ export default function App() {
             </div>
           )}
 
-          {/* Pastki yozishma va chatga stiker tashlash qatori */}
+          {/* Matn yozish va stiker tashlash qatori */}
           <form
             onSubmit={handleChatSubmit}
-            className="relative px-3 py-2 bg-white border-t border-slate-200 flex items-center gap-2"
+            className="relative px-3 py-1.5 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
           >
             {showChatStickers && status === 'connected' && (
-              <div className="absolute bottom-12 right-3 bg-white border border-slate-200 shadow-xl rounded-xl p-2 flex flex-wrap gap-1.5 max-w-[260px] z-40">
+              <div className="absolute bottom-11 right-3 bg-white border border-slate-200 shadow-xl rounded-xl p-2 flex flex-wrap gap-1.5 max-w-[260px] z-40">
                 {STICKERS.map((st) => (
                   <button
                     key={`chat-${st}`}
@@ -1523,6 +1618,61 @@ export default function App() {
           </form>
         </section>
       </main>
+
+      {/* MOBIL PASTKI QULAY BOSHQARUV PANELI (o'rtada emas, pastda qulay joyda) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1.5 grid grid-cols-4 gap-1.5">
+        {status === 'idle' ? (
+          <button
+            type="button"
+            onClick={handleStartSearch}
+            className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+            <span>{t.start}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleNext}
+            className="h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+          >
+            <SkipForward className="w-4 h-4" />
+            <span>{t.next}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={handleStop}
+          disabled={status === 'idle'}
+          className="h-12 rounded-xl bg-rose-900/70 disabled:opacity-40 text-white font-semibold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+        >
+          <Square className="w-4 h-4" />
+          <span>{t.stop}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleVoiceMuteForPeer}
+          className={`h-12 rounded-xl font-semibold text-[11px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            voiceMutedForPeer ? 'bg-rose-600 text-white' : 'bg-white/15 text-white'
+          }`}
+        >
+          {voiceMutedForPeer ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+          <span className="truncate max-w-full px-1">{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowSettings((prev) => !prev)}
+          className={`h-12 rounded-xl font-semibold text-[11px] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+            showSettings ? 'bg-indigo-600 text-white' : 'bg-white/15 text-white'
+          }`}
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+          <span>{t.settingsBtn}</span>
+        </button>
+      </div>
     </div>
   );
 }
