@@ -73,7 +73,7 @@ export default function App() {
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
   const [mirrorCam, setMirrorCam] = useState(true);
-  const [videoQuality, setVideoQuality] = useState('hd'); // 'hd' | 'sd'
+  const [videoQuality, setVideoQuality] = useState('hd');
   const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
@@ -82,15 +82,15 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
 
-  // 1 ta edit video (oq ramkada ko'rinadi, sudrab yurish mumkin)
+  // 1 ta edit video (oq ramkada, foiz koordinatada sudraladi va narigi tomonga ko'rinadi)
   const [myEdit, setMyEdit] = useState(null);
-  const [editBoxPos, setEditBoxPos] = useState({ x: 10, y: 10 });
+  const [editPos, setEditPos] = useState({ x: 22, y: 24 });
 
-  // Ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi (oq ramkada, videoga aylantirish mumkin)
+  // Ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi (foiz koordinatada sudraladi va narigi tomonga ko'rinadi)
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [photoAsVideo, setPhotoAsVideo] = useState(false);
-  const [photoBoxPos, setPhotoBoxPos] = useState({ x: 10, y: 118 });
+  const [photoPos, setPhotoPos] = useState({ x: 72, y: 30 });
 
   // Ekranga yopishadigan stikerlar
   const [myStickers, setMyStickers] = useState([]);
@@ -123,7 +123,6 @@ export default function App() {
   const synthRef = useRef({ ctx: null, osc: null, dest: null });
 
   const dragTargetRef = useRef(null);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   const currentPhoto = photos[photoIdx] || null;
 
@@ -131,11 +130,13 @@ export default function App() {
     editDataUrl: null,
     editName: null,
     editPaused: false,
+    editPos: { x: 22, y: 24 },
     photoDataUrl: null,
     photoName: null,
     photoIndex: 0,
     photoTotal: 0,
     photoAsVideo: false,
+    photoPos: { x: 72, y: 30 },
     musicTitle: null,
     stickers: [],
   });
@@ -163,16 +164,28 @@ export default function App() {
       editDataUrl: myEdit?.dataUrl || null,
       editName: myEdit?.name || null,
       editPaused: Boolean(myEdit?.paused),
+      editPos,
       photoDataUrl: currentPhoto?.dataUrl || null,
       photoName: currentPhoto?.name || null,
       photoIndex: photoIdx,
       photoTotal: photos.length,
       photoAsVideo: Boolean(currentPhoto && photoAsVideo),
+      photoPos,
       musicTitle: activeMusic?.playing ? activeMusic.title : null,
       stickers: myStickers,
     };
     emitStageToPeer();
-  }, [myEdit, currentPhoto, photoIdx, photos.length, photoAsVideo, activeMusic, myStickers]);
+  }, [
+    myEdit,
+    editPos,
+    currentPhoto,
+    photoIdx,
+    photos.length,
+    photoAsVideo,
+    photoPos,
+    activeMusic,
+    myStickers,
+  ]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -205,7 +218,7 @@ export default function App() {
     };
   }, []);
 
-  // Sudrab yurish (edit, rasm, stikerlar)
+  // Edit video, rasm va stikerlarni ekranda istalgan joyga sudrab qo'yish
   useEffect(() => {
     function handleMove(e) {
       if (!dragTargetRef.current || !localCamBoxRef.current) return;
@@ -213,23 +226,14 @@ export default function App() {
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
+      const xPct = Math.min(86, Math.max(14, ((clientX - rect.left) / rect.width) * 100));
+      const yPct = Math.min(84, Math.max(16, ((clientY - rect.top) / rect.height) * 100));
+
       if (dragTargetRef.current === 'editBox') {
-        const boxW = Math.min(156, rect.width - 16);
-        const boxH = 104;
-        setEditBoxPos({
-          x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
-          y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
-        });
+        setEditPos({ x: xPct, y: yPct });
       } else if (dragTargetRef.current === 'photoBox') {
-        const boxW = Math.min(156, rect.width - 16);
-        const boxH = 104;
-        setPhotoBoxPos({
-          x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
-          y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
-        });
+        setPhotoPos({ x: xPct, y: yPct });
       } else {
-        const xPct = Math.min(90, Math.max(8, ((clientX - rect.left) / rect.width) * 100));
-        const yPct = Math.min(88, Math.max(8, ((clientY - rect.top) / rect.height) * 100));
         setMyStickers((prev) =>
           prev.map((st) =>
             st.id === dragTargetRef.current ? { ...st, x: xPct, y: yPct } : st
@@ -254,18 +258,6 @@ export default function App() {
       window.removeEventListener('touchend', handleUp);
     };
   }, []);
-
-  function startDragBox(type, currentPos, e) {
-    if (!localCamBoxRef.current) return;
-    const rect = localCamBoxRef.current.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    dragTargetRef.current = type;
-    dragOffsetRef.current = {
-      x: clientX - rect.left - currentPos.x,
-      y: clientY - rect.top - currentPos.y,
-    };
-  }
 
   function getVideoConstraints(quality = videoQuality) {
     return quality === 'sd'
@@ -761,22 +753,17 @@ export default function App() {
     }
   }
 
-  // 1 ta edit video: joylangach darhol ko'rinadi (oq ramkada)
+  // 1 ta edit video: joylangach ko'rinadi, sudraladi va narigi tomonga yuboriladi
   function handleSelectEdit(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
-    if (file.size <= 5 * 1024 * 1024) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setMyEdit({ url, dataUrl: reader.result, name: file.name, paused: false, muted: true });
-        setTimeout(() => editVideoElRef.current?.play().catch(() => {}), 50);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setMyEdit({ url, dataUrl: null, name: file.name, paused: false, muted: true });
+    const reader = new FileReader();
+    reader.onload = () => {
+      setMyEdit({ url, dataUrl: reader.result, name: file.name, paused: false, muted: true });
       setTimeout(() => editVideoElRef.current?.play().catch(() => {}), 50);
-    }
+    };
+    reader.readAsDataURL(file);
     e.target.value = '';
   }
 
@@ -801,7 +788,7 @@ export default function App() {
     });
   }
 
-  // Rasmlar: ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi va videoga aylantirish mumkin
+  // Rasmlar: ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi, sudraladi va narigi tomonga ko'rinadi
   function handleSelectPhotos(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -810,14 +797,10 @@ export default function App() {
         (f) =>
           new Promise((resolve) => {
             const url = URL.createObjectURL(f);
-            if (f.size <= 4 * 1024 * 1024) {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ name: f.name, url, dataUrl: reader.result });
-              reader.onerror = () => resolve({ name: f.name, url, dataUrl: null });
-              reader.readAsDataURL(f);
-            } else {
-              resolve({ name: f.name, url, dataUrl: null });
-            }
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: f.name, url, dataUrl: reader.result });
+            reader.onerror = () => resolve({ name: f.name, url, dataUrl: null });
+            reader.readAsDataURL(f);
           })
       )
     ).then((mapped) => {
@@ -953,20 +936,18 @@ export default function App() {
       )}
 
       {/* Asosiy 2 ekranli maket */}
-      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-3">
-        {/* 1-EKRAN: Suhbatdosh videosi (qiyshiq/cho'zilmasligi uchun aspect-video + object-contain) */}
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-14 lg:pb-3">
+        {/* 1-EKRAN: Suhbatdosh videosi (yuz qiyshiq/cho'zilmasligi uchun w-full h-full object-cover) */}
         <section className="flex flex-col min-h-0">
-          <div className="relative flex-1 bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center min-h-[175px] sm:min-h-[250px] lg:h-full">
+          <div className="relative flex-1 bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-full">
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`max-w-full max-h-full w-auto h-auto object-contain ${
-                hasRemoteStream ? 'block' : 'hidden'
-              }`}
+              className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
-            {/* Suhbatdosh ekranga qo'ygan stikerlar, 1 ta edit va 1 ta rasm narigi tomonga ko'rinadi */}
+            {/* Suhbatdosh ekranga qo'ygan stikerlar, 1 ta edit va 1 ta rasm aynan o'sha joyda ko'rinadi */}
             {status === 'connected' && peerStage && (
               <>
                 {(peerStage.stickers || []).map((st) => (
@@ -980,24 +961,36 @@ export default function App() {
                 ))}
 
                 {peerStage.editDataUrl && (
-                  <div className="absolute top-2.5 left-2.5 z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1">
+                  <div
+                    style={{
+                      left: `${peerStage.editPos?.x ?? 22}%`,
+                      top: `${peerStage.editPos?.y ?? 24}%`,
+                    }}
+                    className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                  >
                     <video
                       src={peerStage.editDataUrl}
                       autoPlay
                       loop
                       muted
                       playsInline
-                      className="w-full max-h-20 sm:max-h-24 object-contain rounded-lg"
+                      className="w-full h-16 sm:h-20 object-cover rounded-lg"
                     />
                   </div>
                 )}
 
                 {peerStage.photoDataUrl && (
-                  <div className="absolute bottom-2.5 left-2.5 z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden">
+                  <div
+                    style={{
+                      left: `${peerStage.photoPos?.x ?? 72}%`,
+                      top: `${peerStage.photoPos?.y ?? 30}%`,
+                    }}
+                    className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                  >
                     <img
                       src={peerStage.photoDataUrl}
                       alt={peerStage.photoName || 'Photo'}
-                      className={`w-full max-h-20 sm:max-h-24 object-contain rounded-lg ${
+                      className={`w-full h-16 sm:h-20 object-cover rounded-lg ${
                         peerStage.photoAsVideo ? 'photo-as-video-anim' : ''
                       }`}
                     />
@@ -1115,14 +1108,14 @@ export default function App() {
         <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
           <div
             ref={localCamBoxRef}
-            className="relative flex-1 min-h-[175px] sm:min-h-[250px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            className="relative flex-1 h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-auto bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
               autoPlay
               playsInline
               muted
-              className={`max-w-full max-h-full w-auto h-auto object-contain ${
+              className={`w-full h-full object-cover ${
                 mirrorCam ? 'scale-x-[-1]' : ''
               } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
             />
@@ -1171,13 +1164,19 @@ export default function App() {
               </div>
             ))}
 
-            {/* 1 TA EDIT VIDEO — oq ramkada ko'rinadi, to'smaydigan ixcham o'lchamda */}
+            {/* 1 TA EDIT VIDEO — oq ramkada ko'rinadi, sudraladi va narigi tomonga ko'rinadi */}
             {myEdit && (
               <div
-                onMouseDown={(e) => startDragBox('editBox', editBoxPos, e)}
-                onTouchStart={(e) => startDragBox('editBox', editBoxPos, e)}
-                style={{ left: `${editBoxPos.x}px`, top: `${editBoxPos.y}px` }}
-                className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 cursor-grab active:cursor-grabbing"
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = 'editBox';
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = 'editBox';
+                }}
+                style={{ left: `${editPos.x}%`, top: `${editPos.y}%` }}
+                className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
               >
                 <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
                   <span className="truncate font-semibold">{myEdit.name}</span>
@@ -1200,7 +1199,7 @@ export default function App() {
                   playsInline
                   loop
                   muted={myEdit.muted}
-                  className="w-full max-h-16 sm:max-h-20 object-contain rounded-lg bg-black"
+                  className="w-full h-16 sm:h-20 object-cover rounded-lg bg-black"
                 />
                 <div className="grid grid-cols-2 gap-1 pt-0.5 text-[9px]">
                   <button
@@ -1229,13 +1228,19 @@ export default function App() {
               </div>
             )}
 
-            {/* 1 TA RASM — oq ramkada ko'rinadi, keyingi rasm va videoga aylantirish tugmalari bilan */}
+            {/* 1 TA RASM — oq ramkada ko'rinadi, sudraladi va narigi tomonga ko'rinadi */}
             {currentPhoto && (
               <div
-                onMouseDown={(e) => startDragBox('photoBox', photoBoxPos, e)}
-                onTouchStart={(e) => startDragBox('photoBox', photoBoxPos, e)}
-                style={{ left: `${photoBoxPos.x}px`, top: `${photoBoxPos.y}px` }}
-                className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 cursor-grab active:cursor-grabbing"
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = 'photoBox';
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  dragTargetRef.current = 'photoBox';
+                }}
+                style={{ left: `${photoPos.x}%`, top: `${photoPos.y}%` }}
+                className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
               >
                 <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
                   <span className="truncate font-semibold">
@@ -1259,7 +1264,7 @@ export default function App() {
                   <img
                     src={currentPhoto.url}
                     alt={currentPhoto.name}
-                    className={`w-full max-h-16 sm:max-h-20 object-contain ${
+                    className={`w-full h-16 sm:h-20 object-cover ${
                       photoAsVideo ? 'photo-as-video-anim' : ''
                     }`}
                   />
@@ -1294,7 +1299,7 @@ export default function App() {
               </div>
             )}
 
-            {/* SOZLAMALAR PANELI — chiroyli animatsiya va real ishlaydigan sozlamalar */}
+            {/* SOZLAMALAR PANELI */}
             {showSettings && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1311,7 +1316,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Kamera va Mikrofon */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1334,7 +1338,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Real sozlamalar: Mirror kamera va Video sifati */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1365,7 +1368,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 1 ta Edit video va Ko'p Rasmlar */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1392,7 +1394,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Ekranga stiker yopishtirish (narigi tarafga ham ko'rinadi) */}
                 <div className="space-y-1 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-300">
                     <span>{t.screenStickerTitle}</span>
@@ -1420,7 +1421,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Musiqani narigi tarafga eshittirish */}
                 <div className="space-y-1 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-slate-300 flex items-center gap-1">
@@ -1483,9 +1483,9 @@ export default function App() {
             <p className="truncate">{t.rulesText}</p>
           </div>
 
-          {/* Yozishma oynasi — qat'iy ixcham (`max-h-20`), mobil va desktopda kattalashib ketmaydi */}
+          {/* Yozishma oynasi — mobil va desktopda qat'iy `h-16 max-h-16` bo'lib kattalashib ketmaydi */}
           {messages.length > 0 && (
-            <div className="h-20 max-h-20 overflow-y-auto px-3 py-1 space-y-1 bg-white border-t border-slate-100 shrink-0">
+            <div className="h-16 max-h-16 overflow-y-auto px-3 py-1 space-y-1 bg-white border-t border-slate-100 shrink-0">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
