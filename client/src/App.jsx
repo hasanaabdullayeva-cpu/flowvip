@@ -22,6 +22,7 @@ import {
   Play,
   Pause,
   ChevronRight,
+  ChevronDown,
   Trash2,
   Flag,
   RefreshCw,
@@ -78,15 +79,17 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
 
-  // 1 ta edit video (oq ramkada)
+  // 1 ta edit video (joylangach ixcham tugma bo'lib turadi, bosilganda tugmalari chiqadi)
   const [myEdit, setMyEdit] = useState(null);
-  const [editBoxPos, setEditBoxPos] = useState({ x: 12, y: 12 });
+  const [editExpanded, setEditExpanded] = useState(false);
+  const [editBoxPos, setEditBoxPos] = useState({ x: 12, y: 52 });
 
-  // Ko'p rasm qo'shish mumkin, lekin 1 tasi oq ramkada ko'rinadi va videoga aylanishi mumkin
+  // Ko'p rasm qo'shish mumkin, ekranda 1 tasi ko'rinadi (joylangach ixcham yorliq bo'lib turadi)
   const [photos, setPhotos] = useState([]);
   const [photoIdx, setPhotoIdx] = useState(0);
+  const [photoExpanded, setPhotoExpanded] = useState(false);
   const [photoAsVideo, setPhotoAsVideo] = useState(false);
-  const [photoBoxPos, setPhotoBoxPos] = useState({ x: 12, y: 148 });
+  const [photoBoxPos, setPhotoBoxPos] = useState({ x: 12, y: 92 });
 
   // Ekranga yopishadigan stikerlar
   const [myStickers, setMyStickers] = useState([]);
@@ -94,7 +97,7 @@ export default function App() {
   // Narigi tomonga eshittiriladigan musiqa
   const [activeMusic, setActiveMusic] = useState(null);
 
-  // Suhbatdosh sahnasi (stiker, edit, rasm, musiqa)
+  // Suhbatdosh sahnasi
   const [peerStage, setPeerStage] = useState(null);
 
   const socketRef = useRef(null);
@@ -164,7 +167,9 @@ export default function App() {
   }, [myEdit, currentPhoto, photoIdx, photos.length, photoAsVideo, activeMusic, myStickers, status]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length > 0) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages]);
 
   // Render bepul server uxlab qolganda xabar ko'rsatish
@@ -192,7 +197,7 @@ export default function App() {
     };
   }, []);
 
-  // Ramkalar va stikerlarni sudrab joylashtirish
+  // Sudrab yurish (edit, rasm, stikerlar)
   useEffect(() => {
     function handleMove(e) {
       if (!dragTargetRef.current || !localCamBoxRef.current) return;
@@ -201,15 +206,15 @@ export default function App() {
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
       if (dragTargetRef.current === 'editBox') {
-        const boxW = Math.min(176, rect.width - 16);
-        const boxH = 128;
+        const boxW = Math.min(184, rect.width - 16);
+        const boxH = 140;
         setEditBoxPos({
           x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
           y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
         });
       } else if (dragTargetRef.current === 'photoBox') {
-        const boxW = Math.min(176, rect.width - 16);
-        const boxH = 128;
+        const boxW = Math.min(184, rect.width - 16);
+        const boxH = 140;
         setPhotoBoxPos({
           x: Math.min(Math.max(8, rect.width - boxW - 8), Math.max(8, clientX - rect.left - dragOffsetRef.current.x)),
           y: Math.min(Math.max(8, rect.height - boxH - 8), Math.max(8, clientY - rect.top - dragOffsetRef.current.y)),
@@ -700,34 +705,44 @@ export default function App() {
     }
   }
 
-  // Faqat 1 ta edit video tanlash (oq ramkada chiqadi)
+  // 1 ta edit video: joylangach ixcham ko'rinishda turadi, bosilganda tugmalari ochiladi
   function handleSelectEdit(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
+    setEditExpanded(false);
     if (file.size <= 4 * 1024 * 1024) {
       const reader = new FileReader();
       reader.onload = () => {
         setMyEdit({ url, dataUrl: reader.result, name: file.name, paused: false, muted: true });
-        setTimeout(() => editVideoElRef.current?.play().catch(() => {}), 50);
       };
       reader.readAsDataURL(file);
     } else {
       setMyEdit({ url, dataUrl: null, name: file.name, paused: false, muted: true });
-      setTimeout(() => editVideoElRef.current?.play().catch(() => {}), 50);
     }
     e.target.value = '';
   }
 
+  useEffect(() => {
+    if (myEdit && editExpanded && editVideoElRef.current) {
+      if (myEdit.paused) editVideoElRef.current.pause();
+      else editVideoElRef.current.play().catch(() => {});
+    }
+  }, [myEdit, editExpanded]);
+
   function toggleEditPlay() {
     const vid = editVideoElRef.current;
-    if (!vid || !myEdit) return;
-    if (vid.paused) {
-      vid.play().catch(() => {});
-      setMyEdit((prev) => (prev ? { ...prev, paused: false } : null));
+    if (!myEdit) return;
+    if (vid) {
+      if (vid.paused) {
+        vid.play().catch(() => {});
+        setMyEdit((prev) => (prev ? { ...prev, paused: false } : null));
+      } else {
+        vid.pause();
+        setMyEdit((prev) => (prev ? { ...prev, paused: true } : null));
+      }
     } else {
-      vid.pause();
-      setMyEdit((prev) => (prev ? { ...prev, paused: true } : null));
+      setMyEdit((prev) => (prev ? { ...prev, paused: !prev.paused } : null));
     }
   }
 
@@ -740,10 +755,11 @@ export default function App() {
     });
   }
 
-  // Ko'p rasm tanlash mumkin, ekranda 1 tasi ko'rinadi
+  // Rasmlar: ko'p rasm qo'shiladi, ekranda 1 tasi ko'rinadi va joylangach ixcham holatda turadi
   function handleSelectPhotos(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    setPhotoExpanded(false);
     Promise.all(
       files.map(
         (f) =>
@@ -818,6 +834,13 @@ export default function App() {
         .photo-as-video-anim {
           animation: photoMotion 4.5s ease-in-out infinite;
         }
+        @keyframes settingsPop {
+          0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+          100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .settings-panel-enter {
+          animation: settingsPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
       `}</style>
 
       <input ref={editInputRef} type="file" accept="video/*" onChange={handleSelectEdit} className="hidden" />
@@ -834,7 +857,6 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* 2 ta til: EN / RU */}
           <div className="flex items-center bg-white/10 rounded-lg p-0.5">
             {['en', 'ru'].map((code) => (
               <button
@@ -859,7 +881,7 @@ export default function App() {
               type="button"
               onClick={handleReportPartner}
               title={t.reportBtn}
-              className="px-2 py-1 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
             >
               <Flag className="w-3 h-3" />
               <span>{t.reportBtn}</span>
@@ -868,7 +890,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Server uxlab qolib yuklanayotganda foydalanuvchiga xabar */}
+      {/* Server uyg'onish xabari */}
       {serverWaking && (
         <div className="bg-indigo-950 text-indigo-100 px-3 py-2 text-xs flex items-center justify-center gap-2 border-b border-indigo-500/30">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
@@ -887,7 +909,7 @@ export default function App() {
 
       {/* Asosiy 2 ustunli Chatruletka maketi */}
       <main className="flex-1 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3">
-        {/* CHAP USTUN: Suhbatdosh oynasi + 4 ta boshqaruv tugmasi */}
+        {/* CHAP USTUN: Suhbatdosh oynasi + 4 tugma */}
         <section className="flex flex-col gap-2.5">
           <div className="relative bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[36vh] min-h-[240px] sm:min-h-[380px] lg:h-auto lg:flex-1">
             <video
@@ -897,7 +919,6 @@ export default function App() {
               className={`w-full h-full object-contain ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
-            {/* Suhbatdosh ekranga qo'ygan stikerlar, 1 ta edit va 1 ta rasm narigi tomonga ko'rinadi */}
             {status === 'connected' && peerStage && (
               <>
                 {(peerStage.stickers || []).map((st) => (
@@ -911,24 +932,24 @@ export default function App() {
                 ))}
 
                 {peerStage.editDataUrl && (
-                  <div className="absolute top-3 left-3 z-20 w-36 sm:w-44 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1">
+                  <div className="absolute top-3 left-3 z-20 w-32 sm:w-40 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1">
                     <video
                       src={peerStage.editDataUrl}
                       autoPlay
                       loop
                       muted
                       playsInline
-                      className="w-full max-h-24 sm:max-h-28 object-contain rounded-lg"
+                      className="w-full max-h-24 object-contain rounded-lg"
                     />
                   </div>
                 )}
 
                 {peerStage.photoDataUrl && (
-                  <div className="absolute bottom-3 left-3 z-20 w-36 sm:w-44 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden">
+                  <div className="absolute bottom-3 left-3 z-20 w-32 sm:w-40 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden">
                     <img
                       src={peerStage.photoDataUrl}
                       alt={peerStage.photoName || 'Photo'}
-                      className={`w-full max-h-24 sm:max-h-28 object-contain rounded-lg ${
+                      className={`w-full max-h-24 object-contain rounded-lg ${
                         peerStage.photoAsVideo ? 'photo-as-video-anim' : ''
                       }`}
                     />
@@ -978,7 +999,7 @@ export default function App() {
             )}
           </div>
 
-          {/* 4 ta asosiy tugma: Start/Next, Stop, Ovoz o'chirgich, Sozlamalar */}
+          {/* 4 ta asosiy tugma */}
           <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
             {status === 'idle' ? (
               <button
@@ -1029,7 +1050,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowSettings((prev) => !prev)}
-              className={`h-20 sm:h-24 rounded-2xl font-semibold text-[11px] sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-1.5 text-center cursor-pointer ${
+              className={`h-20 sm:h-24 rounded-2xl font-semibold text-[11px] sm:text-sm flex flex-col items-center justify-center gap-1 shadow-md border px-1.5 text-center cursor-pointer transition ${
                 showSettings
                   ? 'bg-slate-900 text-white border-slate-700'
                   : 'bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 border-white/80'
@@ -1042,11 +1063,11 @@ export default function App() {
           </div>
         </section>
 
-        {/* O'NG USTUN: O'z kamerangiz (oq ramkali 1 ta edit, 1 ta rasm, stikerlar) + Sozlamalar + Chat */}
+        {/* O'NG USTUN: Katta va to'silmagan kamera oynasi + ixcham qoidalar/chat */}
         <section className="flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
           <div
             ref={localCamBoxRef}
-            className="relative h-[32vh] min-h-[220px] sm:min-h-[300px] lg:flex-1 bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            className="relative flex-1 min-h-[280px] sm:min-h-[360px] bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
@@ -1067,7 +1088,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Ekranga yopishtiriladigan stikerlar */}
+            {/* Ekranga yopishadigan stikerlar */}
             {myStickers.map((st) => (
               <div
                 key={st.id}
@@ -1102,77 +1123,115 @@ export default function App() {
               </div>
             ))}
 
-            {/* 1 TA EDIT VIDEO — oq borderli chiroyli ramkada */}
+            {/* 1 TA EDIT VIDEO: joylangach ixcham tugma/yorliq bo'lib turadi, bosilganda tugmalari ochiladi */}
             {myEdit && (
               <div
                 onMouseDown={(e) => startDragBox('editBox', editBoxPos, e)}
                 onTouchStart={(e) => startDragBox('editBox', editBoxPos, e)}
                 style={{ left: `${editBoxPos.x}px`, top: `${editBoxPos.y}px` }}
-                title={t.dragHint}
-                className="absolute z-30 w-36 sm:w-44 rounded-xl bg-black/95 text-white border-2 border-white shadow-2xl p-1 cursor-grab active:cursor-grabbing"
+                className={`absolute z-30 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl cursor-grab active:cursor-grabbing transition-all ${
+                  editExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1.5'
+                }`}
               >
-                <div className="flex items-center justify-between text-[10px] text-slate-200 px-1 pb-0.5">
-                  <span className="truncate font-semibold">{myEdit.name}</span>
+                <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditExpanded((prev) => !prev);
+                    }}
+                    className="flex items-center gap-1 truncate font-semibold text-white hover:text-amber-300 cursor-pointer"
+                  >
+                    <Film className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">{myEdit.name}</span>
+                    {editExpanded ? (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3 h-3 shrink-0" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setMyEdit(null);
+                      setEditExpanded(false);
                     }}
-                    className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                    className="text-rose-300 hover:text-rose-200 cursor-pointer shrink-0"
                     title={t.removeHint}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
-                <video
-                  ref={editVideoElRef}
-                  src={myEdit.url}
-                  playsInline
-                  loop
-                  muted={myEdit.muted}
-                  className="w-full max-h-24 sm:max-h-28 object-contain rounded-lg bg-black"
-                />
-                <div className="grid grid-cols-2 gap-1 pt-1 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleEditPlay();
-                    }}
-                    className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                    <span>{myEdit.paused ? t.play : t.pause}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleEditMute();
-                    }}
-                    className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    {myEdit.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                    <span>{myEdit.muted ? t.mediaSoundOff : t.mediaSoundOn}</span>
-                  </button>
-                </div>
+
+                {editExpanded && (
+                  <div className="mt-1.5 space-y-1">
+                    <video
+                      ref={editVideoElRef}
+                      src={myEdit.url}
+                      playsInline
+                      loop
+                      muted={myEdit.muted}
+                      className="w-full max-h-24 object-contain rounded-lg bg-black"
+                    />
+                    <div className="grid grid-cols-2 gap-1 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleEditPlay();
+                        }}
+                        className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        {myEdit.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                        <span>{myEdit.paused ? t.play : t.pause}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleEditMute();
+                        }}
+                        className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        {myEdit.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                        <span>{myEdit.muted ? t.mediaSoundOff : t.mediaSoundOn}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* FAQAT 1 TA RASM — oq borderli ramkada, almashtirish va videoga aylantirish mumkin */}
+            {/* 1 TA RASM: joylangach ixcham yorliq bo'lib turadi, bosilganda rasm va tugmalari ochiladi */}
             {currentPhoto && (
               <div
                 onMouseDown={(e) => startDragBox('photoBox', photoBoxPos, e)}
                 onTouchStart={(e) => startDragBox('photoBox', photoBoxPos, e)}
                 style={{ left: `${photoBoxPos.x}px`, top: `${photoBoxPos.y}px` }}
-                title={t.dragHint}
-                className="absolute z-30 w-36 sm:w-44 rounded-xl bg-black/95 text-white border-2 border-white shadow-2xl p-1 cursor-grab active:cursor-grabbing"
+                className={`absolute z-30 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl cursor-grab active:cursor-grabbing transition-all ${
+                  photoExpanded ? 'w-40 sm:w-48 p-1.5' : 'px-2.5 py-1.5'
+                }`}
               >
-                <div className="flex items-center justify-between text-[10px] text-slate-200 px-1 pb-0.5">
-                  <span className="truncate font-semibold">
-                    {photoIdx + 1}/{photos.length} • {currentPhoto.name}
-                  </span>
+                <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPhotoExpanded((prev) => !prev);
+                    }}
+                    className="flex items-center gap-1 truncate font-semibold text-white hover:text-sky-300 cursor-pointer"
+                  >
+                    <ImageIcon className="w-3 h-3 text-sky-300 shrink-0" />
+                    <span className="truncate">
+                      {photoIdx + 1}/{photos.length} • {currentPhoto.name}
+                    </span>
+                    {photoExpanded ? (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3 h-3 shrink-0" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1180,57 +1239,63 @@ export default function App() {
                       setPhotos([]);
                       setPhotoIdx(0);
                       setPhotoAsVideo(false);
+                      setPhotoExpanded(false);
                     }}
-                    className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                    className="text-rose-300 hover:text-rose-200 cursor-pointer shrink-0"
                     title={t.removeHint}
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
-                <div className="overflow-hidden rounded-lg bg-black">
-                  <img
-                    src={currentPhoto.url}
-                    alt={currentPhoto.name}
-                    className={`w-full max-h-24 sm:max-h-28 object-contain ${
-                      photoAsVideo ? 'photo-as-video-anim' : ''
-                    }`}
-                  />
-                </div>
-                <div className="flex gap-1 pt-1 text-[10px]">
-                  {photos.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        switchPhoto(1);
-                      }}
-                      className="flex-1 py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-0.5 cursor-pointer"
-                    >
-                      <span>{t.nextPhotoBtn}</span>
-                      <ChevronRight className="w-3 h-3" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPhotoAsVideo((prev) => !prev);
-                    }}
-                    className={`flex-1 py-0.5 rounded inline-flex items-center justify-center cursor-pointer ${
-                      photoAsVideo ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
-                    }`}
-                  >
-                    {photoAsVideo ? t.videoToPhotoBtn : t.photoToVideoBtn}
-                  </button>
-                </div>
+
+                {photoExpanded && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="overflow-hidden rounded-lg bg-black">
+                      <img
+                        src={currentPhoto.url}
+                        alt={currentPhoto.name}
+                        className={`w-full max-h-24 object-contain ${
+                          photoAsVideo ? 'photo-as-video-anim' : ''
+                        }`}
+                      />
+                    </div>
+                    <div className="flex gap-1 text-[10px]">
+                      {photos.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            switchPhoto(1);
+                          }}
+                          className="flex-1 py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-0.5 cursor-pointer"
+                        >
+                          <span>{t.nextPhotoBtn}</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPhotoAsVideo((prev) => !prev);
+                        }}
+                        className={`flex-1 py-0.5 rounded inline-flex items-center justify-center cursor-pointer ${
+                          photoAsVideo ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
+                        }`}
+                      >
+                        {photoAsVideo ? t.videoToPhotoBtn : t.photoToVideoBtn}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* SOZLAMALAR PANELI — hamma ishlaydigan vositalar shu yerda */}
+            {/* SOZLAMALAR PANELI — silliq animatsiya bilan ochiladi */}
             {showSettings && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute inset-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 overflow-y-auto space-y-3 text-xs shadow-2xl"
+                className="settings-panel-enter absolute inset-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 overflow-y-auto space-y-3 text-xs shadow-2xl"
               >
                 <div className="flex items-center justify-between border-b border-white/15 pb-2">
                   <span className="font-bold text-sm">{t.settingsBtn}</span>
@@ -1243,7 +1308,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Kamera va Mikrofon */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1266,7 +1330,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* 1 ta Edit video va Ko'p Rasmlar */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1293,7 +1356,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Ekranga stiker yopishtirish (narigi tarafga ham ko'rinadi) */}
                 <div className="space-y-1.5 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-300">
                     <span>{t.screenStickerTitle}</span>
@@ -1321,7 +1383,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Musiqani narigi tarafga eshittirish */}
                 <div className="space-y-1.5 border-t border-white/10 pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-slate-300 flex items-center gap-1">
@@ -1384,29 +1445,31 @@ export default function App() {
             <p className="leading-snug">{t.rulesText}</p>
           </div>
 
-          {/* Matnli chat va stikerlar tarixi */}
-          <div className="flex-1 min-h-[110px] max-h-44 sm:max-h-52 overflow-y-auto px-3 py-2 space-y-1.5 bg-white border-t border-slate-100">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
-              >
+          {/* Yozishma oynasi — faqat xabar bo'lganda va ixcham balandlikda ko'rinadi */}
+          {messages.length > 0 && (
+            <div className="max-h-28 overflow-y-auto px-3 py-1.5 space-y-1 bg-white border-t border-slate-100">
+              {messages.map((msg) => (
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-1 text-xs sm:text-sm break-words ${
-                    msg.sender === 'me'
-                      ? 'bg-blue-600 text-white'
-                      : msg.sender === 'system'
-                      ? 'bg-slate-100 text-slate-500 text-[11px]'
-                      : 'bg-slate-100 text-slate-800'
-                  }`}
+                  key={msg.id}
+                  className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
                 >
-                  {msg.text}
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-2.5 py-1 text-xs break-words ${
+                      msg.sender === 'me'
+                        ? 'bg-blue-600 text-white'
+                        : msg.sender === 'system'
+                        ? 'bg-slate-100 text-slate-500 text-[11px]'
+                        : 'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                  <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
                 </div>
-                <span className="text-[10px] text-slate-400 px-1">{msg.time}</span>
-              </div>
-            ))}
-            <div ref={chatEndRef} />
-          </div>
+              ))}
+              <div ref={chatEndRef} />
+            </div>
+          )}
 
           {/* Pastki yozishma va chatga stiker tashlash qatori */}
           <form

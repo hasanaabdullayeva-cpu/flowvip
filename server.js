@@ -21,7 +21,20 @@ app.get('/', (req, res) => {
 
 let waitingQueue = [];
 const peers = new Map();
+// socketId -> Set of blocked partner socketIds
+const blockedPartners = new Map();
 const reports = [];
+
+function getBlockedSet(socketId) {
+  if (!blockedPartners.has(socketId)) {
+    blockedPartners.set(socketId, new Set());
+  }
+  return blockedPartners.get(socketId);
+}
+
+function isBlockedPair(idA, idB) {
+  return getBlockedSet(idA).has(idB) || getBlockedSet(idB).has(idA);
+}
 
 function removeFromQueue(socketId) {
   waitingQueue = waitingQueue.filter((id) => id !== socketId);
@@ -40,6 +53,7 @@ function findMatchFor(socket) {
 
   const idx = waitingQueue.findIndex((candidateId) => {
     if (candidateId === socket.id) return false;
+    if (isBlockedPair(socket.id, candidateId)) return false;
     const candidateSocket = io.sockets.sockets.get(candidateId);
     return Boolean(candidateSocket && candidateSocket.connected && !peers.has(candidateId));
   });
@@ -118,6 +132,11 @@ io.on('connection', (socket) => {
   socket.on('report-partner', ({ reason }) => {
     const partnerId = peers.get(socket.id);
     if (!partnerId) return;
+
+    // Shikoyat qilingan odam bilan qayta ulanmaslik uchun ikki tomonlama blok qo'yamiz
+    getBlockedSet(socket.id).add(partnerId);
+    getBlockedSet(partnerId).add(socket.id);
+
     reports.push({
       from: socket.id,
       reported: partnerId,
@@ -125,12 +144,25 @@ io.on('connection', (socket) => {
       at: new Date().toISOString(),
     });
     if (reports.length > 500) reports.shift();
+
+    peers.delete(socket.id);
+    peers.delete(partnerId);
+
     socket.emit('report-received', { ok: true });
-    unpairUser(socket.id, true);
     findMatchFor(socket);
+
+    const partnerSocket = io.sockets.sockets.get(partnerId);
+    if (partnerSocket && partnerSocket.connected) {
+      partnerSocket.emit('partner-left');
+      findMatchFor(partnerSocket);
+    }
   });
 
   socket.on('disconnect', () => {
+    blockedPartners.delete(socket.id);
+    for (const set of blockedPartners.values()) {
+      set.delete(socket.id);
+    }
     unpairUser(socket.id, true);
     io.emit('online-count', io.engine.clientsCount);
   });
