@@ -1467,14 +1467,13 @@ const [chatExpanded, setChatExpanded] = useState(false);
             </button>
           </div>
         </section>
-
-{/* O'ng / pastki blok: muvozanatli kamera va kattalashadigan / bosganda qaytadigan chat oynasi */}
+{/* O'ng / pastki blok: telefonda keng va qulay chat, noutbukda ixchamroq chat */}
         <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
-                ? 'h-[82px] sm:h-[96px] lg:h-[24%]'
-                : 'h-[175px] sm:h-[210px] lg:h-[50%]'
+                ? 'h-[70px] sm:h-[82px] lg:h-[26%]'
+                : 'h-[145px] sm:h-[175px] lg:h-[58%]'
             }`}
           >
             <LocalCameraView
@@ -1589,7 +1588,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
             </button>
           </div>
 
-          {/* Yozishma oynasi: kattalashganda ustiga bossa o'z holiga qaytadi */}
+          {/* Yozishma oynasi: telefonda yirikroq, noutbukda ixchamroq; bosganda o'z holiga qaytadi */}
           <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
@@ -1607,7 +1606,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
               )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5 bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2 bg-white">
               {status === 'connected' && activePartnerCountry && (
                 <div className="flex items-center justify-center py-0.5">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
@@ -1631,11 +1630,11 @@ const [chatExpanded, setChatExpanded] = useState(false);
                   }`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs sm:text-sm break-words ${
+                    className={`max-w-[88%] lg:max-w-[82%] rounded-2xl px-3.5 py-2 lg:px-3 lg:py-1.5 text-sm lg:text-xs break-words ${
                       msg.sender === 'me'
                         ? 'bg-blue-600 text-white'
                         : msg.sender === 'system'
-                        ? 'bg-slate-100 text-slate-500 text-[11px] px-3 py-1 rounded-full'
+                        ? 'bg-slate-100 text-slate-500 text-xs lg:text-[11px] px-3 py-1 rounded-full'
                         : 'bg-slate-100 text-slate-900'
                     }`}
                   >
@@ -1676,7 +1675,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
               onChange={(e) => setDraft(e.target.value)}
               disabled={status !== 'connected'}
               placeholder={status === 'connected' ? t.chatPlaceholder : t.chatDisabledPlaceholder}
-              className="flex-1 bg-white border border-slate-300 focus:border-blue-500 rounded-full px-3.5 py-1.5 outline-none text-xs sm:text-sm text-slate-900 placeholder:text-slate-400"
+              className="flex-1 bg-white border border-slate-300 focus:border-blue-500 rounded-full px-3.5 py-2 lg:py-1.5 outline-none text-sm lg:text-xs text-slate-900 placeholder:text-slate-400"
             />
 
             <button
