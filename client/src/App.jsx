@@ -118,8 +118,8 @@ export default function App() {
   const [showChatStickers, setShowChatStickers] = useState(false);
   const [fullChatMode, setFullChatMode] = useState(false);
 
-  const [chatHeight, setChatHeight] = useState(96);
-  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 96 });
+  const [chatHeight, setChatHeight] = useState(84);
+  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 84 });
 
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
@@ -212,20 +212,46 @@ export default function App() {
   }, [lookingFor]);
 
   useEffect(() => {
+    if (localStorage.getItem('flowvip_country')) return;
     let active = true;
-    fetch('https://ipapi.co/json/')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data?.country_code) return;
-        const detected = String(data.country_code).toUpperCase();
-        if (/^[A-Z]{2}$/.test(detected)) {
-          setCountry((prev) => {
-            if (localStorage.getItem('flowvip_country')) return prev;
-            return detected;
-          });
-        }
-      })
-      .catch(() => {});
+
+    async function detectCountry() {
+      const providers = [
+        async () => {
+          const r = await fetch('https://ipapi.co/json/');
+          if (!r.ok) return null;
+          const d = await r.json();
+          if (d?.error) return null;
+          return d?.country_code;
+        },
+        async () => {
+          const r = await fetch('https://ipwho.is/');
+          if (!r.ok) return null;
+          const d = await r.json();
+          return d?.success ? d?.country_code : null;
+        },
+        async () => {
+          const r = await fetch('https://api.country.is/');
+          if (!r.ok) return null;
+          const d = await r.json();
+          return d?.country;
+        },
+      ];
+
+      for (const getCode of providers) {
+        try {
+          const code = await getCode();
+          if (!active) return;
+          const clean = String(code || '').trim().toUpperCase();
+          if (/^[A-Z]{2}$/.test(clean)) {
+            setCountry(clean);
+            return;
+          }
+        } catch {}
+      }
+    }
+
+    detectCountry();
     return () => {
       active = false;
     };
@@ -320,8 +346,8 @@ export default function App() {
       if (chatResizeRef.current.active) {
         if (e.touches) e.preventDefault();
         const deltaY = chatResizeRef.current.startY - clientY;
-        const maxAllowed = Math.max(220, Math.round(window.innerHeight * 0.58));
-        const nextHeight = Math.min(maxAllowed, Math.max(60, chatResizeRef.current.startHeight + deltaY));
+        const maxAllowed = Math.max(200, Math.round(window.innerHeight * 0.52));
+        const nextHeight = Math.min(maxAllowed, Math.max(56, chatResizeRef.current.startHeight + deltaY));
         setChatHeight(nextHeight);
         return;
       }
@@ -1046,7 +1072,7 @@ export default function App() {
   function toggleFullChat() {
     setFullChatMode((prev) => {
       const next = !prev;
-      setChatHeight(next ? Math.max(240, Math.round(window.innerHeight * 0.42)) : 96);
+      setChatHeight(next ? Math.max(220, Math.round(window.innerHeight * 0.4)) : 84);
       return next;
     });
   }
@@ -1070,10 +1096,10 @@ export default function App() {
     return Array.from(map.entries()).map(([code, count]) => ({ code, count }));
   })();
 
-  const isChatExpanded = fullChatMode || chatHeight > 140;
+  const isChatExpanded = fullChatMode || chatHeight > 125;
 
   return (
-    <div className="min-h-screen lg:h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
+    <div className="h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans overflow-hidden">
       <style>{`
         @keyframes photoMotion {
           0% { transform: scale(1) translate(0, 0); }
@@ -1139,7 +1165,7 @@ export default function App() {
       </header>
 
       {serverWaking && (
-        <div className="bg-indigo-950 text-indigo-100 px-3 py-1.5 text-xs flex items-center justify-center gap-2 border-b border-indigo-500/30 shrink-0">
+        <div className="bg-indigo-950 text-indigo-100 px-3 py-1 text-xs flex items-center justify-center gap-2 border-b border-indigo-500/30 shrink-0">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300 shrink-0" />
           <span>{t.wakingServer}</span>
         </div>
@@ -1155,7 +1181,7 @@ export default function App() {
       )}
 
       <main
-        className={`flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 ${
+        className={`flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 ${
           fullChatMode ? 'lg:grid-cols-1' : 'lg:grid-cols-2'
         } gap-2.5 pb-14 lg:pb-2.5 overflow-hidden`}
       >
@@ -1590,14 +1616,19 @@ export default function App() {
             </button>
           </div>
 
-          {/* Yozishma (chat) paneli: chiqqan odamning davlati va bayrog'i shu yerda ko'rinadi */}
-          <div className="bg-white border-t border-slate-200 flex-1 min-h-0 flex flex-col overflow-hidden">
+          {/* Yozishma paneli: xabarlar oynasi siqilmaydigan, ixcham balandlikda */}
+          <div
+            style={fullChatMode ? undefined : { height: `${chatHeight}px` }}
+            className={`bg-white border-t border-slate-200 ${
+              fullChatMode ? 'flex-1 min-h-0' : 'shrink-0'
+            } flex flex-col overflow-hidden`}
+          >
             {!fullChatMode && (
               <div
                 onMouseDown={startChatResize}
                 onTouchStart={startChatResize}
                 title={lang === 'ru' ? 'Потяните вверх/вниз' : 'Drag up/down to resize'}
-                className="w-full py-1 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none shrink-0"
+                className="w-full py-0.5 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none shrink-0"
               >
                 <GripHorizontal className="w-4 h-3 text-slate-500" />
               </div>
@@ -1619,10 +1650,7 @@ export default function App() {
               )}
             </div>
 
-            <div
-              style={fullChatMode ? { height: '100%' } : { height: `${chatHeight}px` }}
-              className="overflow-y-auto px-3 py-1.5 space-y-1 bg-white flex-1 min-h-0"
-            >
+            <div className="overflow-y-auto px-3 py-1 space-y-1 bg-white flex-1 min-h-0">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
