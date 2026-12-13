@@ -29,6 +29,7 @@ import {
   FlipHorizontal2,
   Globe,
   Users,
+  AlertTriangle,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 
@@ -113,8 +114,10 @@ export default function App() {
     return localStorage.getItem('flowvip_looking_for') || 'all';
   });
   const [showGenderPicker, setShowGenderPicker] = useState(false);
+  const [genderWaitAlert, setGenderWaitAlert] = useState(false);
 
   const [partnerCountry, setPartnerCountry] = useState(null);
+  const [partnerGender, setPartnerGender] = useState(null);
 
   const countryRef = useRef(country);
   const myGenderRef = useRef(myGender);
@@ -224,6 +227,7 @@ export default function App() {
   useEffect(() => {
     lookingForRef.current = lookingFor;
     localStorage.setItem('flowvip_looking_for', lookingFor);
+    if (lookingFor === 'all') setGenderWaitAlert(false);
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [lookingFor]);
 
@@ -249,10 +253,27 @@ export default function App() {
 
   useEffect(() => {
     statusRef.current = status;
+    if (status !== 'searching') {
+      setGenderWaitAlert(false);
+    }
     if (status === 'connected') {
       emitStageToPeer();
     }
   }, [status]);
+
+  // Qidiruv paytida tanlangan jins bo'yicha darrov mos kelmasa foydalanuvchini ogohlantirish
+  useEffect(() => {
+    if (status !== 'searching' || lookingFor === 'all') {
+      setGenderWaitAlert(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (statusRef.current === 'searching' && lookingForRef.current !== 'all') {
+        setGenderWaitAlert(true);
+      }
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [status, lookingFor]);
 
   useEffect(() => {
     myStageRef.current = {
@@ -564,6 +585,7 @@ export default function App() {
     setHasRemoteStream(false);
     setPeerStage(null);
     setPartnerCountry(null);
+    setPartnerGender(null);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
 
@@ -666,27 +688,35 @@ export default function App() {
       }
     });
 
-    socket.on('waiting', () => {
+    socket.on('waiting', (info = {}) => {
       closePeerConnection();
       setStatus('searching');
+      if (info.hasGenderFilter) {
+        setGenderWaitAlert(true);
+      }
     });
 
-    socket.on('matched', async ({ partnerId: pId, initiator, partnerCountry: pCountry }) => {
-      setPartnerCountry(pCountry || 'UZ');
-      setMessages([
-        {
-          id: Date.now(),
-          sender: 'system',
-          text: tRef.current.matchedMsg,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-      setStatus('connected');
-      socket.emit('stage-sync', myStageRef.current);
-      pcReadyRef.current = createPeerConnection(pId, initiator);
-      await pcReadyRef.current;
-      socket.emit('stage-sync', myStageRef.current);
-    });
+    socket.on(
+      'matched',
+      async ({ partnerId: pId, initiator, partnerCountry: pCountry, partnerGender: pGender }) => {
+        setPartnerCountry(pCountry || 'UZ');
+        setPartnerGender(pGender || 'all');
+        setGenderWaitAlert(false);
+        setMessages([
+          {
+            id: Date.now(),
+            sender: 'system',
+            text: tRef.current.matchedMsg,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        setStatus('connected');
+        socket.emit('stage-sync', myStageRef.current);
+        pcReadyRef.current = createPeerConnection(pId, initiator);
+        await pcReadyRef.current;
+        socket.emit('stage-sync', myStageRef.current);
+      }
+    );
 
     socket.on('stage-sync', (stageData) => {
       setPeerStage(stageData || null);
@@ -800,6 +830,7 @@ export default function App() {
   async function handleStartSearch() {
     setShowCountryPicker(false);
     setShowGenderPicker(false);
+    setGenderWaitAlert(false);
     await ensureLocalMedia();
     setMessages([]);
     setStatus('searching');
@@ -809,6 +840,7 @@ export default function App() {
   function handleNext() {
     setShowCountryPicker(false);
     setShowGenderPicker(false);
+    setGenderWaitAlert(false);
     closePeerConnection();
     setMessages([]);
     setStatus('searching');
@@ -817,6 +849,7 @@ export default function App() {
 
   function handleStop() {
     closePeerConnection();
+    setGenderWaitAlert(false);
     setStatus('idle');
     socketRef.current?.emit('leave-search');
   }
@@ -835,6 +868,19 @@ export default function App() {
       socketRef.current?.emit('find-partner', {
         ...getPrefsPayload(),
         country: code,
+      });
+    }
+  }
+
+  function updateGenderFilter(nextMyGender, nextLookingFor) {
+    setMyGender(nextMyGender);
+    setLookingFor(nextLookingFor);
+    setGenderWaitAlert(false);
+    if (statusRef.current === 'searching') {
+      socketRef.current?.emit('find-partner', {
+        country: countryRef.current,
+        gender: nextMyGender,
+        lookingFor: nextLookingFor,
       });
     }
   }
@@ -1067,15 +1113,25 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-24 lg:pb-3">
-        {/* 1-EKRAN: Suhbatdosh videosi */}
+      {/* Asosiy ekran: Telefonda vertikal (skrinshotdagi tartib), noutbukda 2 ustun */}
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-3">
+        {/* 1-EKRAN: Suhbatdosh videosi + (Mobil uchun Start/Jins/Davlat bloki) */}
         <section className="flex flex-col min-h-0 relative">
-          <div className="relative flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-full">
-            {/* Ulangan odamning davlati va bayrog'i */}
-            {status === 'connected' && partnerCountry && (
-              <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow">
-                <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-                <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
+          <div className="relative flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center min-h-[250px] sm:min-h-[300px] lg:h-full">
+            {/* Ulangan suhbatdoshning davlati va jinsi */}
+            {status === 'connected' && (
+              <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
+                {partnerCountry && (
+                  <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow">
+                    <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
+                    <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
+                  </div>
+                )}
+                {partnerGender && partnerGender !== 'all' && (
+                  <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
+                    {genderLabelText(partnerGender)}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1144,22 +1200,62 @@ export default function App() {
             )}
 
             {!hasRemoteStream && (
-              <div className="px-3 py-2 text-center max-w-md flex flex-col items-center z-10">
-                <div className="w-10 h-10 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
+              <div className="px-3 py-2 text-center max-w-md flex flex-col items-center z-10 w-full">
+                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
                   {status === 'searching' ? (
                     <Search className="w-5 h-5 sm:w-8 sm:h-8 text-emerald-400 animate-pulse" />
                   ) : (
                     <Sparkles className="w-5 h-5 sm:w-8 sm:h-8 text-white" />
                   )}
                 </div>
+
+                {/* Mobil ekranda markazda tezkor START / NEXT */}
+                <div className="lg:hidden my-1.5 flex items-center gap-2">
+                  {status === 'idle' ? (
+                    <button
+                      type="button"
+                      onClick={handleStartSearch}
+                      className="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                    >
+                      {t.start}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                    >
+                      {t.next}
+                    </button>
+                  )}
+                </div>
+
                 <h1 className="text-lg sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
-                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/25 px-2.5 py-0.5 rounded-full border border-white/10">
+                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   <CountryFlag code={country} sizeClass="w-4 h-3" />
                   <span>
-                    {t.onlineUsers(onlineCount)} • {country} • {genderLabelText(lookingFor)}
+                    {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
                   </span>
                 </div>
+
+                {/* Jins filtri bo'yicha kutish ogohlantirishi */}
+                {genderWaitAlert && status === 'searching' && (
+                  <div className="mt-2 mx-2 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-left">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{t.genderWaitWarning(genderLabelText(lookingFor))}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateGenderFilter(myGender, 'all')}
+                      className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0 cursor-pointer"
+                    >
+                      {t.switchToAllBtn}
+                    </button>
+                  </div>
+                )}
+
                 <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
                   {status === 'idle'
                     ? t.idleDesc
@@ -1167,7 +1263,39 @@ export default function App() {
                     ? t.searchingDesc
                     : t.connectedDesc}
                 </p>
-                <div className="mt-2 hidden sm:flex gap-2 justify-center">
+
+                {/* Mobil skrinshotdagidek 2 ta yirik tugma: JINS va DAVLAT */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCountryPicker(false);
+                      setShowGenderPicker((p) => !p);
+                    }}
+                    className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      {t.genderBtn}: {genderLabelText(lookingFor)}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGenderPicker(false);
+                      setShowCountryPicker((p) => !p);
+                    }}
+                    className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <CountryFlag code={country} sizeClass="w-4 h-3" />
+                    <span className="truncate">
+                      {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="mt-2 hidden lg:flex gap-2 justify-center">
                   <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Web & Mobile</span>
@@ -1181,6 +1309,7 @@ export default function App() {
               </div>
             )}
 
+            {/* Davlat tanlash oynasi */}
             {showCountryPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1251,6 +1380,7 @@ export default function App() {
               </div>
             )}
 
+            {/* Jins tanlash oynasi (O'zingizning jinsingiz + Kimni qidirish) */}
             {showGenderPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1277,7 +1407,7 @@ export default function App() {
                       <button
                         key={`my-${g}`}
                         type="button"
-                        onClick={() => setMyGender(g)}
+                        onClick={() => updateGenderFilter(g, lookingFor)}
                         className={`py-1.5 rounded-lg font-medium cursor-pointer ${
                           myGender === g
                             ? 'bg-blue-600 text-white'
@@ -1297,7 +1427,7 @@ export default function App() {
                       <button
                         key={`want-${g}`}
                         type="button"
-                        onClick={() => setLookingFor(g)}
+                        onClick={() => updateGenderFilter(myGender, g)}
                         className={`py-1.5 rounded-lg font-medium cursor-pointer ${
                           lookingFor === g
                             ? 'bg-emerald-600 text-white'
@@ -1313,6 +1443,7 @@ export default function App() {
             )}
           </div>
 
+          {/* Desktop pastki 4 asosiy tugma */}
           <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
             {status === 'idle' ? (
               <button
@@ -1380,11 +1511,11 @@ export default function App() {
           </div>
         </section>
 
-        {/* 2-EKRAN: O'z kamerangiz + oq ramkada 1 edit & 1 rasm + sozlamalar + chat */}
+        {/* 2-EKRAN: O'z kamerangiz + 1 edit & 1 rasm + sozlamalar + chat */}
         <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
           <div
             ref={localCamBoxRef}
-            className="relative flex-1 h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-auto bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+            className="relative flex-1 min-h-[220px] sm:min-h-[260px] lg:h-auto bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
           >
             <video
               ref={localVideoRef}
@@ -1859,12 +1990,12 @@ export default function App() {
       </main>
 
       {/* MOBIL PASTKI QULAY BOSHQARUV PANELI */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1 grid grid-cols-4 gap-1.5">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1 grid grid-cols-3 gap-1.5">
         {status === 'idle' ? (
           <button
             type="button"
             onClick={handleStartSearch}
-            className="h-11 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+            className="h-11 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Search className="w-4 h-4" />
             <span>{t.start}</span>
@@ -1873,7 +2004,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleNext}
-            className="h-11 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+            className="h-11 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <SkipForward className="w-4 h-4" />
             <span>{t.next}</span>
@@ -1884,7 +2015,7 @@ export default function App() {
           type="button"
           onClick={handleStop}
           disabled={status === 'idle'}
-          className="h-11 rounded-xl bg-rose-900/70 disabled:opacity-40 text-white font-semibold text-xs flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+          className="h-11 rounded-xl bg-rose-900/75 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Square className="w-4 h-4" />
           <span>{t.stop}</span>
@@ -1892,29 +2023,13 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => {
-            setShowGenderPicker(false);
-            setShowCountryPicker((p) => !p);
-          }}
-          className="h-11 rounded-xl bg-white/15 text-white font-semibold text-[11px] flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+          onClick={() => setShowSettings((prev) => !prev)}
+          className={`h-11 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
+            showSettings ? 'bg-indigo-600 text-white' : 'bg-white/15 text-white'
+          }`}
         >
-          <span className="inline-flex items-center gap-1">
-            <CountryFlag code={country} sizeClass="w-4 h-3" />
-            <span>{country}</span>
-          </span>
-          <span className="text-[10px] text-slate-300 truncate max-w-full px-1">{t.countryBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setShowCountryPicker(false);
-            setShowGenderPicker((p) => !p);
-          }}
-          className="h-11 rounded-xl bg-white/15 text-white font-semibold text-[11px] flex flex-col items-center justify-center gap-0.5 cursor-pointer"
-        >
-          <Users className="w-4 h-4 text-sky-400" />
-          <span className="truncate max-w-full px-1">{genderLabelText(lookingFor)}</span>
+          <SlidersHorizontal className="w-4 h-4" />
+          <span>{t.settingsBtn}</span>
         </button>
       </div>
     </div>

@@ -7,6 +7,9 @@ export const TRANSLATIONS = {
     wakingServer: 'App is updating, server is loading — please wait...',
     idleDesc: 'Press Start to connect with a new partner.',
     searchingDesc: 'Finding a partner for you, please wait...',
+    genderWaitWarning: (targetLabel) =>
+      `No "${targetLabel}" partner matched yet. Wait or switch "Looking for" to All.`,
+    switchToAllBtn: 'Switch to All',
     connectedDesc: 'You are connected with a partner!',
     matchedMsg: 'Partner found. Say hello!',
     leftMsg: 'Partner left. Searching for the next one...',
@@ -71,6 +74,9 @@ export const TRANSLATIONS = {
     wakingServer: 'Приложение обновляется, сервер загружается — подождите...',
     idleDesc: 'Нажмите «Старт», чтобы начать общение с новым собеседником.',
     searchingDesc: 'Ищем подходящего собеседника, подождите...',
+    genderWaitWarning: (targetLabel) =>
+      `Подходящий собеседник («${targetLabel}») пока не найден. Подождите или выберите «Все».`,
+    switchToAllBtn: 'Выбрать Все',
     connectedDesc: 'Вы подключены к собеседнику!',
     matchedMsg: 'Собеседник найден. Напишите приветствие!',
     leftMsg: 'Собеседник вышел. Ищем следующего...',

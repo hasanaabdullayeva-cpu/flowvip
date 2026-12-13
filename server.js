@@ -89,8 +89,8 @@ function isCompatibleMatch(idA, idB) {
 
   if (!countryOk) return false;
 
-  const aWantsB = a.lookingFor === 'all' || b.gender === 'all' || a.lookingFor === b.gender;
-  const bWantsA = b.lookingFor === 'all' || a.gender === 'all' || b.lookingFor === a.gender;
+  const aWantsB = a.lookingFor === 'all' || b.gender === a.lookingFor;
+  const bWantsA = b.lookingFor === 'all' || a.gender === b.lookingFor;
 
   return aWantsB && bWantsA;
 }
@@ -137,7 +137,12 @@ function findMatchFor(socket) {
   }
 
   waitingQueue.push(socket.id);
-  socket.emit('waiting');
+  const prof = getProfile(socket.id);
+  socket.emit('waiting', {
+    hasGenderFilter: prof.lookingFor !== 'all',
+    lookingFor: prof.lookingFor,
+    country: prof.country,
+  });
 }
 
 function unpairUser(socketId, notifyPartner = true) {
