@@ -28,8 +28,8 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki (bayroq faqat yozishma oynasida chiqadi)
-export function RemoteCameraView({
+
+   export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
   status,
@@ -39,7 +39,7 @@ export function RemoteCameraView({
   children,
 }) {
   return (
-    <div className="relative h-[215px] sm:h-[245px] lg:h-full lg:flex-1 min-h-[200px] w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div className="relative h-[175px] sm:h-[205px] lg:h-full lg:flex-1 min-h-[160px] w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
       {status === 'connected' && partnerGender && partnerGender !== 'all' && (
         <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
           {genderLabelText(partnerGender)}

@@ -1468,12 +1468,12 @@ const [chatExpanded, setChatExpanded] = useState(false);
           </div>
         </section>
 {/* O'ng / pastki blok: telefonda keng va qulay chat, noutbukda ixchamroq chat */}
-        <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+        <section className="flex-1 min-h-[180px] lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
-                ? 'h-[70px] sm:h-[82px] lg:h-[26%]'
-                : 'h-[145px] sm:h-[175px] lg:h-[58%]'
+                ? 'h-[64px] sm:h-[76px] lg:h-[26%]'
+                : 'h-[112px] sm:h-[132px] lg:h-[58%]'
             }`}
           >
             <LocalCameraView
@@ -1588,12 +1588,12 @@ const [chatExpanded, setChatExpanded] = useState(false);
             </button>
           </div>
 
-          {/* Yozishma oynasi: telefonda yirikroq, noutbukda ixchamroq; bosganda o'z holiga qaytadi */}
+          {/* Yozishma oynasi: telefonda kengroq va yirikroq, noutbukda ixchamroq */}
           <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
             }}
-            className={`flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden ${
+            className={`flex-1 min-h-[110px] sm:min-h-[130px] lg:min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden ${
               chatExpanded ? 'cursor-pointer' : ''
             }`}
           >
