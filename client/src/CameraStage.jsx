@@ -28,8 +28,8 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-
-   export function RemoteCameraView({
+// Suhbatdosh kamerasi bloki
+export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
   status,
@@ -39,9 +39,9 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   children,
 }) {
   return (
-    <div className="relative h-[175px] sm:h-[205px] lg:h-full lg:flex-1 min-h-[160px] w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div className="relative h-[165px] sm:h-[205px] lg:h-full lg:flex-1 min-h-[150px] w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
       {status === 'connected' && partnerGender && partnerGender !== 'all' && (
-        <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
+        <div className="absolute top-2 left-2 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2 py-0.5 text-[10px] font-semibold text-sky-300 shadow">
           {genderLabelText(partnerGender)}
         </div>
       )}
@@ -61,7 +61,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
             <div
               key={`peer-st-${st.id}`}
               style={{ left: `${st.x}%`, top: `${st.y}%` }}
-              className="absolute z-20 text-2xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
+              className="absolute z-20 text-xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
             >
               {st.sticker}
             </div>
@@ -73,7 +73,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
                 left: `${peerStage.editPos?.x ?? 22}%`,
                 top: `${peerStage.editPos?.y ?? 24}%`,
               }}
-              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              className="absolute z-20 w-24 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             >
               <video
                 src={peerStage.editDataUrl}
@@ -81,7 +81,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
                 loop
                 muted
                 playsInline
-                className="w-full h-16 sm:h-20 object-cover rounded-lg"
+                className="w-full h-14 sm:h-20 object-cover rounded-lg"
               />
             </div>
           )}
@@ -92,12 +92,12 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
                 left: `${peerStage.photoPos?.x ?? 72}%`,
                 top: `${peerStage.photoPos?.y ?? 30}%`,
               }}
-              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              className="absolute z-20 w-24 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             >
               <img
                 src={peerStage.photoDataUrl}
                 alt={peerStage.photoName || 'Photo'}
-                className={`w-full h-16 sm:h-20 object-cover rounded-lg ${
+                className={`w-full h-14 sm:h-20 object-cover rounded-lg ${
                   peerStage.photoAsVideo ? 'photo-as-video-anim' : ''
                 }`}
               />
@@ -105,7 +105,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
           )}
 
           {peerStage.musicTitle && (
-            <div className="absolute top-2.5 right-2.5 z-20 bg-black/75 border border-white/25 rounded-full px-2.5 py-1 text-[11px] text-emerald-300">
+            <div className="absolute top-2 right-2 z-20 bg-black/75 border border-white/25 rounded-full px-2 py-0.5 text-[10px] text-emerald-300">
               ♪ {peerStage.musicTitle}
             </div>
           )}
@@ -162,9 +162,9 @@ export function LocalCameraView({
       />
 
       {(mediaMode !== 'av' || !camEnabled) && (
-        <div className="text-center text-zinc-200 px-4 pointer-events-none">
-          <VideoOff className="w-6 h-6 mx-auto mb-1 text-zinc-300" />
-          <p className="text-xs font-medium">
+        <div className="text-center text-zinc-200 px-3 pointer-events-none">
+          <VideoOff className="w-5 h-5 mx-auto mb-0.5 text-zinc-300" />
+          <p className="text-[11px] font-medium">
             {mediaMode !== 'av' ? t.noCamera : t.camOff}
           </p>
         </div>
@@ -179,7 +179,7 @@ export function LocalCameraView({
           <div
             onMouseDown={(e) => onDragStart(e, st.id)}
             onTouchStart={(e) => onDragStart(e, st.id)}
-            className="text-2xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
+            className="text-xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
             title={t.dragHint}
           >
             {st.sticker}
@@ -203,7 +203,7 @@ export function LocalCameraView({
           onMouseDown={(e) => onDragStart(e, 'editBox')}
           onTouchStart={(e) => onDragStart(e, 'editBox')}
           style={{ left: `${editPos.x}%`, top: `${editPos.y}%` }}
-          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
+          className="absolute z-30 w-24 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
         >
           <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
             <span className="truncate font-semibold">{myEdit.name}</span>
@@ -226,7 +226,7 @@ export function LocalCameraView({
             playsInline
             loop
             muted={myEdit.muted}
-            className="w-full h-16 sm:h-20 object-cover rounded-lg bg-black"
+            className="w-full h-14 sm:h-20 object-cover rounded-lg bg-black"
           />
           <div className="grid grid-cols-2 gap-1 pt-0.5 text-[9px]">
             <button
@@ -260,7 +260,7 @@ export function LocalCameraView({
           onMouseDown={(e) => onDragStart(e, 'photoBox')}
           onTouchStart={(e) => onDragStart(e, 'photoBox')}
           style={{ left: `${photoPos.x}%`, top: `${photoPos.y}%` }}
-          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
+          className="absolute z-30 w-24 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
         >
           <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
             <span className="truncate font-semibold">
@@ -282,7 +282,7 @@ export function LocalCameraView({
             <img
               src={currentPhoto.url}
               alt={currentPhoto.name}
-              className={`w-full h-16 sm:h-20 object-cover ${
+              className={`w-full h-14 sm:h-20 object-cover ${
                 photoAsVideo ? 'photo-as-video-anim' : ''
               }`}
             />

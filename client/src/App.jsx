@@ -112,8 +112,7 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
-
-const [chatExpanded, setChatExpanded] = useState(false);
+  const [chatExpanded, setChatExpanded] = useState(false);
 
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
@@ -614,6 +613,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
     setPeerStage(null);
     setPartnerCountry(null);
     setPartnerGender(null);
+    setChatExpanded(false);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
 
@@ -726,34 +726,31 @@ const [chatExpanded, setChatExpanded] = useState(false);
       }
     });
 
-    socket.on(
-      'matched',
-      async (data = {}) => {
-        const pId = data.partnerId;
-        const initiator = data.initiator;
-        const rawCountry = data.partnerCountry || data.country || data.peerCountry;
-        const resolvedCountry = rawCountry ? String(rawCountry).toUpperCase() : null;
-        const resolvedGender = data.partnerGender || data.gender || 'all';
+    socket.on('matched', async (data = {}) => {
+      const pId = data.partnerId;
+      const initiator = data.initiator;
+      const rawCountry = data.partnerCountry || data.country || data.peerCountry;
+      const resolvedCountry = rawCountry ? String(rawCountry).toUpperCase() : null;
+      const resolvedGender = data.partnerGender || data.gender || 'all';
 
-        setPartnerCountry(resolvedCountry);
-        setPartnerGender(resolvedGender);
-        setGenderWaitAlert(false);
-        setMessages([
-          {
-            id: Date.now(),
-            sender: 'system',
-            text: tRef.current.matchedMsg,
-            countryCode: resolvedCountry,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]);
-        setStatus('connected');
-        socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
-        pcReadyRef.current = createPeerConnection(pId, initiator);
-        await pcReadyRef.current;
-        socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
-      }
-    );
+      setPartnerCountry(resolvedCountry);
+      setPartnerGender(resolvedGender);
+      setGenderWaitAlert(false);
+      setMessages([
+        {
+          id: Date.now(),
+          sender: 'system',
+          text: tRef.current.matchedMsg,
+          countryCode: resolvedCountry,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+      setStatus('connected');
+      socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
+      pcReadyRef.current = createPeerConnection(pId, initiator);
+      await pcReadyRef.current;
+      socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
+    });
 
     socket.on('stage-sync', (stageData) => {
       setPeerStage(stageData || null);
@@ -871,6 +868,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
     setShowCountryPicker(false);
     setShowGenderPicker(false);
     setGenderWaitAlert(false);
+    setChatExpanded(false);
     await ensureLocalMedia();
     setMessages([]);
     setStatus('searching');
@@ -881,6 +879,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
     setShowCountryPicker(false);
     setShowGenderPicker(false);
     setGenderWaitAlert(false);
+    setChatExpanded(false);
     closePeerConnection();
     setMessages([]);
     setStatus('searching');
@@ -890,6 +889,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
   function handleStop() {
     closePeerConnection();
     setGenderWaitAlert(false);
+    setChatExpanded(false);
     setStatus('idle');
     socketRef.current?.emit('leave-search');
   }
@@ -897,6 +897,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
   function handleReportPartner() {
     if (status !== 'connected') return;
     closePeerConnection();
+    setChatExpanded(false);
     setStatus('searching');
     socketRef.current?.emit('report-partner', { reason: 'User report' });
   }
@@ -1156,10 +1157,10 @@ const [chatExpanded, setChatExpanded] = useState(false);
         </div>
       )}
 
-     <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-1.5 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2 pb-14 lg:pb-2.5 overflow-hidden">
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-1.5 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2 pb-14 lg:pb-2.5 overflow-hidden">
         {/* Chap / yuqori blok: suhbatdosh kamerasi */}
         <section className="flex flex-col min-h-0 relative shrink-0 lg:shrink lg:h-full">
-          <div className="relative h-[156px] sm:h-[188px] lg:h-full lg:flex-1 w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
+          <div className="relative h-[152px] sm:h-[184px] lg:h-full lg:flex-1 w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
             <RemoteCameraView
               remoteVideoRef={remoteVideoRef}
               hasRemoteStream={hasRemoteStream}
@@ -1169,7 +1170,7 @@ const [chatExpanded, setChatExpanded] = useState(false);
               genderLabelText={genderLabelText}
             >
               {!hasRemoteStream && (
-                <div className="px-2.5 py-1 text-center max-w-md flex flex-col items-center justify-center z-10 w-full">
+                <div className="px-2 py-1 text-center max-w-md flex flex-col items-center justify-center z-10 w-full">
                   <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 border-white/80 bg-white/10 flex items-center justify-center mb-1 shadow">
                     {status === 'searching' ? (
                       <Search className="w-4 h-4 sm:w-6 sm:h-6 text-emerald-400 animate-pulse" />
@@ -1473,13 +1474,13 @@ const [chatExpanded, setChatExpanded] = useState(false);
           </div>
         </section>
 
-        {/* O'ng / pastki blok: ixcham kamera va keng chat oynasi */}
+        {/* O'ng / pastki blok: telefonda keng chat, noutbukda ixchamroq chat */}
         <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
-                ? 'h-[58px] sm:h-[70px] lg:h-[26%]'
-                : 'h-[96px] sm:h-[115px] lg:h-[58%]'
+                ? 'h-[56px] sm:h-[68px] lg:h-[26%]'
+                : 'h-[92px] sm:h-[112px] lg:h-[58%]'
             }`}
           >
             <LocalCameraView
