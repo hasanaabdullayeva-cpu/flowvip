@@ -112,7 +112,8 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
-  const [chatExpanded, setChatExpanded] = useState(false);
+
+const [chatExpanded, setChatExpanded] = useState(false);
 
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
