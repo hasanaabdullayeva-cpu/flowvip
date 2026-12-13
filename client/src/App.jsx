@@ -1472,7 +1472,7 @@ export default function App() {
           </div>
         </section>
 
-{/* O'ng / pastki blok: foydalanuvchi kamerasi va ko'rinadigan chat oynasi */}
+{/* O'ng / pastki blok: foydalanuvchi kamerasi va klassik chatruletka uslubidagi chat */}
         <section className="flex-1 min-h-[210px] lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div className="h-[96px] sm:h-[120px] lg:h-[36%] shrink-0 overflow-hidden">
             <LocalCameraView
@@ -1534,46 +1534,72 @@ export default function App() {
             />
           )}
 
-          {/* Ovoz va sozlamalar satri */}
-          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center gap-1.5 text-xs shrink-0">
-            <button
-              type="button"
-              onClick={toggleVoiceMuteForPeer}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
-                voiceMutedForPeer
-                  ? 'bg-rose-600 text-white border-rose-500'
-                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-              }`}
-            >
-              {voiceMutedForPeer ? (
-                <VolumeX className="w-3.5 h-3.5" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
-              )}
-              <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
-            </button>
+          {/* Ovoz, sozlamalar va suhbatdosh davlati satri */}
+          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleVoiceMuteForPeer}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
+                  voiceMutedForPeer
+                    ? 'bg-rose-600 text-white border-rose-500'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                }`}
+              >
+                {voiceMutedForPeer ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                )}
+                <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShowSettings((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
-                showSettings
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>{t.settingsBtn}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShowSettings((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
+                  showSettings
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{t.settingsBtn}</span>
+              </button>
+            </div>
+
+            {status === 'connected' && activePartnerCountry && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-300 text-[11px] font-semibold text-slate-800 shadow-2xs shrink-0">
+                <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
+                <span>{COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}</span>
+              </div>
+            )}
           </div>
 
-          {/* Standart chat oynasi */}
+          {/* Chatruletka uslubidagi yozishma oynasi */}
           <div className="flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden">
-            <div className="px-2.5 py-1 bg-[#f4f7fb] border-b border-slate-200 text-[11px] text-slate-500 truncate shrink-0">
-              {t.rulesText}
+            <div className="px-3 py-1 bg-[#f4f7fb] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+              <span className="truncate">{t.rulesText}</span>
+              {status === 'connected' && activePartnerCountry && (
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-700 shrink-0">
+                  <CountryFlag code={activePartnerCountry} sizeClass="w-3.5 h-2.5" />
+                  <span>{activePartnerCountry}</span>
+                </span>
+              )}
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5 bg-white">
+              {status === 'connected' && activePartnerCountry && (
+                <div className="flex items-center justify-center py-0.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700">
+                    <CountryFlag code={activePartnerCountry} sizeClass="w-3.5 h-2.5" />
+                    <span>
+                      {COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}
+                    </span>
+                  </span>
+                </div>
+              )}
+
               {messages.map((msg) => (
                 <div
                   key={msg.id}
