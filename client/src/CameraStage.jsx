@@ -46,7 +46,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki: telefonda kattaroq hajmda, yo'nalishi to'g'ri
+// Suhbatdosh kamerasi bloki: kadr kesilmasdan, to'liq ko'rsatiladi
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -75,15 +75,13 @@ export function RemoteCameraView({
         </div>
       )}
 
-{/* LocalCameraView ichida */}
       <video
-        ref={localVideoRef}
+        ref={remoteVideoRef}
         autoPlay
         playsInline
-        muted
-        className={`w-full h-full object-contain object-center bg-[#181a1f] ${
-          mirrorCam ? 'scale-x-[-1]' : ''
-        } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
+        className={`w-full h-full object-contain object-center bg-[#181a1f] scale-x-[-1] ${
+          hasRemoteStream ? 'block' : 'hidden'
+        }`}
       />
 
       {status === 'connected' && peerStage && (
@@ -148,7 +146,7 @@ export function RemoteCameraView({
   );
 }
 
-// Foydalanuvchi kamerasi bloki: telefonda kattaroq hajmda, suhbatdosh oynasi bilan bir xil o'lchamda
+// Foydalanuvchi kamerasi bloki: kadr kesilmasdan, to'liq ko'rsatiladi
 export function LocalCameraView({
   lang,
   localCamBoxRef,
@@ -191,7 +189,7 @@ export function LocalCameraView({
         autoPlay
         playsInline
         muted
-        className={`w-full h-full object-cover object-top ${
+        className={`w-full h-full object-contain object-center bg-[#181a1f] ${
           mirrorCam ? 'scale-x-[-1]' : ''
         } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
       />
