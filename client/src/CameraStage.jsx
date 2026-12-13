@@ -75,11 +75,12 @@ export function RemoteCameraView({
         </div>
       )}
 
+ {/* Suhbatdosh telefonida qanday ko'rinsa, yarimi kesilmasdan to'liq ko'rinadi */}
       <video
         ref={remoteVideoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-cover object-top scale-x-[-1] ${
+        className={`w-full h-full object-contain object-center bg-black scale-x-[-1] ${
           hasRemoteStream ? 'block' : 'hidden'
         }`}
       />
