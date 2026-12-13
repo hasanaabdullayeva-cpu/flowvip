@@ -1472,9 +1472,9 @@ export default function App() {
           </div>
         </section>
 
-        {/* O'ng / pastki blok: foydalanuvchi kamerasi va standart chat */}
-        <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
-          <div className="h-[115px] sm:h-[145px] lg:h-[42%] shrink-0 overflow-hidden">
+{/* O'ng / pastki blok: foydalanuvchi kamerasi va ko'rinadigan chat oynasi */}
+        <section className="flex-1 min-h-[210px] lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+          <div className="h-[96px] sm:h-[120px] lg:h-[36%] shrink-0 overflow-hidden">
             <LocalCameraView
               lang={lang}
               localCamBoxRef={localCamBoxRef}
