@@ -75,14 +75,15 @@ export function RemoteCameraView({
         </div>
       )}
 
- {/* Suhbatdosh telefonida qanday ko'rinsa, yarimi kesilmasdan to'liq ko'rinadi */}
+{/* LocalCameraView ichida */}
       <video
-        ref={remoteVideoRef}
+        ref={localVideoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-contain object-center bg-black scale-x-[-1] ${
-          hasRemoteStream ? 'block' : 'hidden'
-        }`}
+        muted
+        className={`w-full h-full object-contain object-center bg-[#181a1f] ${
+          mirrorCam ? 'scale-x-[-1]' : ''
+        } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
       />
 
       {status === 'connected' && peerStage && (
