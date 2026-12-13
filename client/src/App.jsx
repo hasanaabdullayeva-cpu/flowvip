@@ -5,8 +5,6 @@ import {
   VideoOff,
   Mic,
   MicOff,
-  VolumeX,
-  Volume2,
   Send,
   Search,
   SlidersHorizontal,
@@ -28,6 +26,7 @@ import {
   Globe,
   Users,
   AlertTriangle,
+  GripHorizontal,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import { CountryFlag, RemoteCameraView, LocalCameraView } from './CameraStage';
@@ -121,6 +120,10 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
+
+  // Qo'l yoki sichqoncha bilan tortiladigan chat balandligi (px)
+  const [chatHeight, setChatHeight] = useState(96);
+  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 96 });
 
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
@@ -313,12 +316,22 @@ export default function App() {
     };
   }, []);
 
+  // Kamera ustidagi elementlarni hamda chat oynasini qo'l/sichqoncha bilan tortish
   useEffect(() => {
     function handleMove(e) {
-      if (!dragTargetRef.current || !localCamBoxRef.current) return;
-      const rect = localCamBoxRef.current.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      if (chatResizeRef.current.active) {
+        if (e.touches) e.preventDefault();
+        const deltaY = chatResizeRef.current.startY - clientY;
+        const nextHeight = Math.min(280, Math.max(64, chatResizeRef.current.startHeight + deltaY));
+        setChatHeight(nextHeight);
+        return;
+      }
+
+      if (!dragTargetRef.current || !localCamBoxRef.current) return;
+      const rect = localCamBoxRef.current.getBoundingClientRect();
 
       const xPct = Math.min(86, Math.max(14, ((clientX - rect.left) / rect.width) * 100));
       const yPct = Math.min(84, Math.max(16, ((clientY - rect.top) / rect.height) * 100));
@@ -338,6 +351,7 @@ export default function App() {
 
     function handleUp() {
       dragTargetRef.current = null;
+      chatResizeRef.current.active = false;
     }
 
     window.addEventListener('mousemove', handleMove);
@@ -352,6 +366,16 @@ export default function App() {
       window.removeEventListener('touchend', handleUp);
     };
   }, []);
+
+  function startChatResize(e) {
+    e.stopPropagation();
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    chatResizeRef.current = {
+      active: true,
+      startY: clientY,
+      startHeight: chatHeight,
+    };
+  }
 
   function handleCameraOverlayDragStart(e, targetId) {
     e.stopPropagation();
@@ -1639,29 +1663,44 @@ export default function App() {
             <p className="truncate">{t.rulesText}</p>
           </div>
 
-          {messages.length > 0 && (
-            <div className="h-16 max-h-16 overflow-y-auto px-3 py-1 space-y-1 bg-white border-t border-slate-100 shrink-0">
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-2.5 py-0.5 text-xs break-words ${
-                      msg.sender === 'me'
-                        ? 'bg-blue-600 text-white'
-                        : msg.sender === 'system'
-                        ? 'bg-slate-100 text-slate-500 text-[11px]'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                </div>
-              ))}
-              <div ref={chatEndRef} />
+          {/* Qo'l yoki sichqoncha bilan tortiladigan yozishma oynasi */}
+          <div className="bg-white border-t border-slate-200 shrink-0 flex flex-col">
+            <div
+              onMouseDown={startChatResize}
+              onTouchStart={startChatResize}
+              title="Tortib kattalashtiring yoki kichraytiring"
+              className="w-full py-1 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none"
+            >
+              <GripHorizontal className="w-4 h-3.5 text-slate-500" />
             </div>
-          )}
+
+            {messages.length > 0 && (
+              <div
+                style={{ height: `${chatHeight}px` }}
+                className="overflow-y-auto px-3 py-1.5 space-y-1.5 bg-white"
+              >
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
+                  >
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3 py-1 text-xs sm:text-sm break-words shadow-xs ${
+                        msg.sender === 'me'
+                          ? 'bg-blue-600 text-white'
+                          : msg.sender === 'system'
+                          ? 'bg-slate-100 text-slate-500 text-[11px]'
+                          : 'bg-slate-100 text-slate-900'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+            )}
+          </div>
 
           <form
             onSubmit={handleChatSubmit}

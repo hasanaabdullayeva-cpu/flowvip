@@ -46,7 +46,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki: yo'nalishi to'g'ri, telefonda bir xil hajmda
+// Suhbatdosh kamerasi bloki: telefonda kattaroq hajmda, yo'nalishi to'g'ri
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -58,7 +58,7 @@ export function RemoteCameraView({
   children,
 }) {
   return (
-    <div className="relative h-[240px] sm:h-[280px] lg:h-full lg:flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div className="relative h-[290px] sm:h-[330px] lg:h-full lg:flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
           {partnerCountry && (
@@ -75,7 +75,6 @@ export function RemoteCameraView({
         </div>
       )}
 
-      {/* scale-x-[-1]: suhbatdosh o'ngga qarasa senga ham o'ngga qaragandek ko'rinadi */}
       <video
         ref={remoteVideoRef}
         autoPlay
@@ -147,7 +146,7 @@ export function RemoteCameraView({
   );
 }
 
-// Foydalanuvchi kamerasi bloki: telefonda suhbatdosh oynasi bilan bir xil hajmda
+// Foydalanuvchi kamerasi bloki: telefonda kattaroq hajmda, suhbatdosh oynasi bilan bir xil o'lchamda
 export function LocalCameraView({
   lang,
   localCamBoxRef,
@@ -183,7 +182,7 @@ export function LocalCameraView({
   return (
     <div
       ref={localCamBoxRef}
-      className="relative h-[240px] sm:h-[280px] lg:h-auto lg:flex-1 bg-[#2c2f36] flex items-center justify-center overflow-hidden select-none shrink-0"
+      className="relative h-[290px] sm:h-[330px] lg:h-auto lg:flex-1 bg-[#2c2f36] flex items-center justify-center overflow-hidden select-none shrink-0"
     >
       <video
         ref={localVideoRef}
