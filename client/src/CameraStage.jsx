@@ -75,7 +75,6 @@ export function RemoteCameraView({
         </div>
       )}
 
-      {/* object-contain: yuz kesilmaydi va deformatsiya bo'lmaydi */}
       <video
         ref={remoteVideoRef}
         autoPlay
@@ -185,7 +184,6 @@ export function LocalCameraView({
       ref={localCamBoxRef}
       className="relative flex-1 min-h-[220px] sm:min-h-[260px] lg:h-auto bg-[#2c2f36] flex items-center justify-center overflow-hidden select-none"
     >
-      {/* object-contain: yuz kesilmaydi, mirrorCam yoqilganda esa ko'zgu holatida */}
       <video
         ref={localVideoRef}
         autoPlay
