@@ -18,7 +18,6 @@ import {
   Globe,
   Users,
   AlertTriangle,
-  GripHorizontal,
   MessageSquare,
   Maximize2,
   Minimize2,
@@ -118,9 +117,6 @@ export default function App() {
   const [showChatStickers, setShowChatStickers] = useState(false);
   const [fullChatMode, setFullChatMode] = useState(false);
 
-  const [chatHeight, setChatHeight] = useState(84);
-  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 84 });
-
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
 
@@ -159,6 +155,7 @@ export default function App() {
   const currentPhoto = photos[photoIdx] || null;
 
   const myStageRef = useRef({
+    country: country,
     editDataUrl: null,
     editName: null,
     editPaused: false,
@@ -183,7 +180,10 @@ export default function App() {
 
   function emitStageToPeer() {
     if (statusRef.current === 'connected' && socketRef.current?.connected) {
-      socketRef.current.emit('stage-sync', myStageRef.current);
+      socketRef.current.emit('stage-sync', {
+        ...myStageRef.current,
+        country: countryRef.current,
+      });
     }
   }
 
@@ -196,6 +196,7 @@ export default function App() {
     countryRef.current = country;
     localStorage.setItem('flowvip_country', country);
     socketRef.current?.emit('update-preferences', getPrefsPayload());
+    emitStageToPeer();
   }, [country]);
 
   useEffect(() => {
@@ -217,13 +218,6 @@ export default function App() {
 
     async function detectCountry() {
       const providers = [
-        async () => {
-          const r = await fetch('https://ipapi.co/json/');
-          if (!r.ok) return null;
-          const d = await r.json();
-          if (d?.error) return null;
-          return d?.country_code;
-        },
         async () => {
           const r = await fetch('https://ipwho.is/');
           if (!r.ok) return null;
@@ -282,6 +276,7 @@ export default function App() {
 
   useEffect(() => {
     myStageRef.current = {
+      country: countryRef.current,
       editDataUrl: myEdit?.dataUrl || null,
       editName: myEdit?.name || null,
       editPaused: Boolean(myEdit?.paused),
@@ -297,6 +292,7 @@ export default function App() {
     };
     emitStageToPeer();
   }, [
+    country,
     myEdit,
     editPos,
     currentPhoto,
@@ -340,19 +336,9 @@ export default function App() {
 
   useEffect(() => {
     function handleMove(e) {
+      if (!dragTargetRef.current || !localCamBoxRef.current) return;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-      if (chatResizeRef.current.active) {
-        if (e.touches) e.preventDefault();
-        const deltaY = chatResizeRef.current.startY - clientY;
-        const maxAllowed = Math.max(200, Math.round(window.innerHeight * 0.52));
-        const nextHeight = Math.min(maxAllowed, Math.max(56, chatResizeRef.current.startHeight + deltaY));
-        setChatHeight(nextHeight);
-        return;
-      }
-
-      if (!dragTargetRef.current || !localCamBoxRef.current) return;
       const rect = localCamBoxRef.current.getBoundingClientRect();
 
       const xPct = Math.min(86, Math.max(14, ((clientX - rect.left) / rect.width) * 100));
@@ -373,12 +359,11 @@ export default function App() {
 
     function handleUp() {
       dragTargetRef.current = null;
-      chatResizeRef.current.active = false;
     }
 
     window.addEventListener('mousemove', handleMove);
     window.addEventListener('mouseup', handleUp);
-    window.addEventListener('touchmove', handleMove, { passive: false });
+    window.addEventListener('touchmove', handleMove, { passive: true });
     window.addEventListener('touchend', handleUp);
 
     return () => {
@@ -388,16 +373,6 @@ export default function App() {
       window.removeEventListener('touchend', handleUp);
     };
   }, []);
-
-  function startChatResize(e) {
-    e.stopPropagation();
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    chatResizeRef.current = {
-      active: true,
-      startY: clientY,
-      startHeight: chatHeight,
-    };
-  }
 
   function handleCameraOverlayDragStart(e, targetId) {
     e.stopPropagation();
@@ -755,28 +730,40 @@ export default function App() {
 
     socket.on(
       'matched',
-      async ({ partnerId: pId, initiator, partnerCountry: pCountry, partnerGender: pGender }) => {
-        setPartnerCountry(pCountry || 'UZ');
-        setPartnerGender(pGender || 'all');
+      async (data = {}) => {
+        const pId = data.partnerId;
+        const initiator = data.initiator;
+        const resolvedCountry = String(
+          data.partnerCountry || data.country || data.peerCountry || 'UZ'
+        ).toUpperCase();
+        const resolvedGender = data.partnerGender || data.gender || 'all';
+
+        setPartnerCountry(resolvedCountry);
+        setPartnerGender(resolvedGender);
         setGenderWaitAlert(false);
         setMessages([
           {
             id: Date.now(),
             sender: 'system',
             text: tRef.current.matchedMsg,
+            countryCode: resolvedCountry,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           },
         ]);
         setStatus('connected');
-        socket.emit('stage-sync', myStageRef.current);
+        socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
         pcReadyRef.current = createPeerConnection(pId, initiator);
         await pcReadyRef.current;
-        socket.emit('stage-sync', myStageRef.current);
+        socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       }
     );
 
     socket.on('stage-sync', (stageData) => {
       setPeerStage(stageData || null);
+      if (stageData?.country && stageData.country !== 'ALL') {
+        const c = String(stageData.country).toUpperCase();
+        setPartnerCountry(c);
+      }
     });
 
     socket.on('partner-left', () => {
@@ -831,7 +818,7 @@ export default function App() {
           to: from,
           signal: { type: 'answer', sdp: pc.localDescription },
         });
-        socketRef.current?.emit('stage-sync', myStageRef.current);
+        socketRef.current?.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       } else if (signal.type === 'answer') {
         const pc = pcRef.current;
         if (!pc) return;
@@ -840,7 +827,7 @@ export default function App() {
           const cand = pendingCandidatesRef.current.shift();
           await pc.addIceCandidate(new RTCIceCandidate(cand));
         }
-        socketRef.current?.emit('stage-sync', myStageRef.current);
+        socketRef.current?.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       } else if (signal.type === 'ice-candidate' && signal.candidate) {
         const pc = pcRef.current;
         if (pc && pc.remoteDescription) {
@@ -1069,14 +1056,6 @@ export default function App() {
     setDraft('');
   }
 
-  function toggleFullChat() {
-    setFullChatMode((prev) => {
-      const next = !prev;
-      setChatHeight(next ? Math.max(220, Math.round(window.innerHeight * 0.4)) : 84);
-      return next;
-    });
-  }
-
   function genderLabelText(val) {
     if (val === 'male') return t.genderMale;
     if (val === 'female') return t.genderFemale;
@@ -1096,10 +1075,11 @@ export default function App() {
     return Array.from(map.entries()).map(([code, count]) => ({ code, count }));
   })();
 
-  const isChatExpanded = fullChatMode || chatHeight > 125;
+  const activePartnerCountry =
+    partnerCountry || (peerStage?.country && peerStage.country !== 'ALL' ? peerStage.country : null);
 
   return (
-    <div className="h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans overflow-hidden">
+    <div className="h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans overflow-hidden">
       <style>{`
         @keyframes photoMotion {
           0% { transform: scale(1) translate(0, 0); }
@@ -1181,9 +1161,9 @@ export default function App() {
       )}
 
       <main
-        className={`flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 ${
+        className={`flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-1.5 sm:p-2.5 grid grid-cols-1 ${
           fullChatMode ? 'lg:grid-cols-1' : 'lg:grid-cols-2'
-        } gap-2.5 pb-14 lg:pb-2.5 overflow-hidden`}
+        } gap-2 pb-14 lg:pb-2.5 overflow-hidden`}
       >
         {!fullChatMode && (
           <section className="flex flex-col min-h-0 relative">
@@ -1191,15 +1171,15 @@ export default function App() {
               remoteVideoRef={remoteVideoRef}
               hasRemoteStream={hasRemoteStream}
               status={status}
-              partnerCountry={partnerCountry}
+              partnerCountry={activePartnerCountry}
               partnerGender={partnerGender}
               peerStage={peerStage}
               genderLabelText={genderLabelText}
-              compactMode={isChatExpanded}
+              compactMode={false}
             >
               {!hasRemoteStream && (
-                <div className="px-3 py-2 text-center max-w-md flex flex-col items-center z-10 w-full">
-                  <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
+                <div className="px-3 py-1.5 text-center max-w-md flex flex-col items-center z-10 w-full">
+                  <div className="w-10 h-10 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1 shadow-md">
                     {status === 'searching' ? (
                       <Search className="w-5 h-5 sm:w-8 sm:h-8 text-emerald-400 animate-pulse" />
                     ) : (
@@ -1207,12 +1187,12 @@ export default function App() {
                     )}
                   </div>
 
-                  <div className="lg:hidden my-1.5 flex items-center gap-2">
+                  <div className="lg:hidden my-1 flex items-center gap-2">
                     {status === 'idle' ? (
                       <button
                         type="button"
                         onClick={handleStartSearch}
-                        className="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                        className="px-5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
                       >
                         {t.start}
                       </button>
@@ -1220,15 +1200,15 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                        className="px-5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
                       >
                         {t.next}
                       </button>
                     )}
                   </div>
 
-                  <h1 className="text-lg sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
-                  <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
+                  <h1 className="text-base sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
+                  <div className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
                     <CountryFlag code={country} sizeClass="w-4 h-3" />
                     <span>
@@ -1237,7 +1217,7 @@ export default function App() {
                   </div>
 
                   {genderWaitAlert && status === 'searching' && (
-                    <div className="mt-2 mx-2 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <div className="mt-1.5 mx-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
                       <span className="inline-flex items-center gap-1 text-left">
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                         <span>{t.genderWaitWarning(genderLabelText(lookingFor))}</span>
@@ -1252,7 +1232,7 @@ export default function App() {
                     </div>
                   )}
 
-                  <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
+                  <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug hidden sm:block">
                     {status === 'idle'
                       ? t.idleDesc
                       : status === 'searching'
@@ -1260,14 +1240,14 @@ export default function App() {
                       : t.connectedDesc}
                   </p>
 
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
+                  <div className="mt-2 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
                     <button
                       type="button"
                       onClick={() => {
                         setShowCountryPicker(false);
                         setShowGenderPicker((p) => !p);
                       }}
-                      className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                      className="py-1.5 px-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
                     >
                       <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                       <span className="truncate">
@@ -1281,7 +1261,7 @@ export default function App() {
                         setShowGenderPicker(false);
                         setShowCountryPicker((p) => !p);
                       }}
-                      className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                      className="py-1.5 px-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
                     >
                       <CountryFlag code={country} sizeClass="w-4 h-3" />
                       <span className="truncate">
@@ -1504,38 +1484,41 @@ export default function App() {
           </section>
         )}
 
-        <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+        {/* O'ng ustun: telefon va noutbuk uchun moslashuvchan kamera + chat */}
+        <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           {!fullChatMode && (
-            <LocalCameraView
-              lang={lang}
-              localCamBoxRef={localCamBoxRef}
-              localVideoRef={localVideoRef}
-              mediaMode={mediaMode}
-              camEnabled={camEnabled}
-              mirrorCam={mirrorCam}
-              myStickers={myStickers}
-              onDragStart={handleCameraOverlayDragStart}
-              onRemoveSticker={removeStickerFromScreen}
-              myEdit={myEdit}
-              editPos={editPos}
-              editVideoElRef={editVideoElRef}
-              onRemoveEdit={() => setMyEdit(null)}
-              onToggleEditPlay={toggleEditPlay}
-              onToggleEditMute={toggleEditMute}
-              currentPhoto={currentPhoto}
-              photos={photos}
-              photoIdx={photoIdx}
-              photoAsVideo={photoAsVideo}
-              photoPos={photoPos}
-              onRemovePhotos={() => {
-                setPhotos([]);
-                setPhotoIdx(0);
-                setPhotoAsVideo(false);
-              }}
-              onSwitchPhoto={switchPhoto}
-              onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
-              compactMode={isChatExpanded}
-            />
+            <div className="h-[135px] sm:h-[175px] lg:h-[55%] shrink-0 flex flex-col min-h-0">
+              <LocalCameraView
+                lang={lang}
+                localCamBoxRef={localCamBoxRef}
+                localVideoRef={localVideoRef}
+                mediaMode={mediaMode}
+                camEnabled={camEnabled}
+                mirrorCam={mirrorCam}
+                myStickers={myStickers}
+                onDragStart={handleCameraOverlayDragStart}
+                onRemoveSticker={removeStickerFromScreen}
+                myEdit={myEdit}
+                editPos={editPos}
+                editVideoElRef={editVideoElRef}
+                onRemoveEdit={() => setMyEdit(null)}
+                onToggleEditPlay={toggleEditPlay}
+                onToggleEditMute={toggleEditMute}
+                currentPhoto={currentPhoto}
+                photos={photos}
+                photoIdx={photoIdx}
+                photoAsVideo={photoAsVideo}
+                photoPos={photoPos}
+                onRemovePhotos={() => {
+                  setPhotos([]);
+                  setPhotoIdx(0);
+                  setPhotoAsVideo(false);
+                }}
+                onSwitchPhoto={switchPhoto}
+                onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
+                compactMode={true}
+              />
+            </div>
           )}
 
           {showSettings && (
@@ -1566,8 +1549,8 @@ export default function App() {
             />
           )}
 
-          {/* Kamera tashqarisidagi qulay boshqaruv qatori */}
-          <div className="px-2.5 py-1 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
+          {/* Kamera tashqarisidagi qulay boshqaruv va suhbatdosh davlati paneli */}
+          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -1600,64 +1583,62 @@ export default function App() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleFullChat}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
-                fullChatMode
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-slate-800 border border-slate-300 hover:bg-slate-50'
-              }`}
-              title={lang === 'ru' ? 'Полноэкранный чат' : 'Full chat view'}
-            >
-              <MessageSquare className="w-3 h-3" />
-              <span>{lang === 'ru' ? 'Чат' : 'Chat'}</span>
-              {fullChatMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
-            </button>
+            <div className="flex items-center gap-1.5">
+              {status === 'connected' && activePartnerCountry && (
+                <div className="bg-emerald-600 text-white rounded-full px-2.5 py-0.5 text-[11px] font-bold inline-flex items-center gap-1.5 shadow-2xs">
+                  <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
+                  <span>{COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setFullChatMode((prev) => !prev)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                  fullChatMode
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-white text-slate-800 border border-slate-300 hover:bg-slate-50'
+                }`}
+                title={lang === 'ru' ? 'Развернуть чат' : 'Expand chat'}
+              >
+                <MessageSquare className="w-3 h-3" />
+                <span className="hidden sm:inline">{lang === 'ru' ? 'Чат' : 'Chat'}</span>
+                {fullChatMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+              </button>
+            </div>
           </div>
 
-          {/* Yozishma paneli: xabarlar oynasi siqilmaydigan, ixcham balandlikda */}
-          <div
-            style={fullChatMode ? undefined : { height: `${chatHeight}px` }}
-            className={`bg-white border-t border-slate-200 ${
-              fullChatMode ? 'flex-1 min-h-0' : 'shrink-0'
-            } flex flex-col overflow-hidden`}
-          >
-            {!fullChatMode && (
-              <div
-                onMouseDown={startChatResize}
-                onTouchStart={startChatResize}
-                title={lang === 'ru' ? 'Потяните вверх/вниз' : 'Drag up/down to resize'}
-                className="w-full py-0.5 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none shrink-0"
-              >
-                <GripHorizontal className="w-4 h-3 text-slate-500" />
-              </div>
-            )}
-
-            <div className="px-2.5 py-1 bg-[#edf3fa] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-700 shrink-0 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-[10px]">
-                  F
+          {/* Yozishma (chat) oynasi: qolgan barcha bo'sh joyni tekis egallaydi */}
+          <div className="flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden">
+            <div className="px-2.5 py-1 bg-[#f1f6fc] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-600 shrink-0">
+              <span className="truncate">{t.rulesText}</span>
+              {status === 'connected' && activePartnerCountry && (
+                <span className="inline-flex items-center gap-1 font-bold text-slate-900 shrink-0">
+                  <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
+                  <span>{COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}</span>
                 </span>
-                <span className="truncate">{t.rulesText}</span>
-              </div>
-
-              {status === 'connected' && partnerCountry && (
-                <div className="bg-white border border-slate-300 rounded-full px-2 py-0.5 text-[11px] font-semibold text-slate-900 inline-flex items-center gap-1.5 shrink-0 shadow-2xs">
-                  <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-                  <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
-                </div>
               )}
             </div>
 
-            <div className="overflow-y-auto px-3 py-1 space-y-1 bg-white flex-1 min-h-0">
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5 bg-white">
+              {status === 'connected' && activePartnerCountry && (
+                <div className="flex justify-center my-0.5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+                    <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
+                    <span>
+                      {COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry} ({activePartnerCountry})
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {messages.map((msg) => (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3 py-1 text-xs sm:text-sm break-words shadow-2xs ${
+                    className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs sm:text-sm break-words shadow-2xs ${
                       msg.sender === 'me'
                         ? 'bg-blue-600 text-white'
                         : msg.sender === 'system'
@@ -1673,12 +1654,13 @@ export default function App() {
             </div>
           </div>
 
+          {/* Xabar yozish inputi: telefon va noutbukda doim pastda ko'rinadi */}
           <form
             onSubmit={handleChatSubmit}
-            className="relative px-3 py-1.5 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
+            className="relative px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0"
           >
             {showChatStickers && status === 'connected' && (
-              <div className="absolute bottom-11 right-3 bg-white border border-slate-200 shadow-xl rounded-xl p-2 flex flex-wrap gap-1.5 max-w-[260px] z-40">
+              <div className="absolute bottom-12 right-3 bg-white border border-slate-200 shadow-xl rounded-xl p-2 flex flex-wrap gap-1.5 max-w-[260px] z-40">
                 {STICKERS.map((st) => (
                   <button
                     key={`chat-${st}`}
@@ -1701,7 +1683,7 @@ export default function App() {
               onChange={(e) => setDraft(e.target.value)}
               disabled={status !== 'connected'}
               placeholder={status === 'connected' ? t.chatPlaceholder : t.chatDisabledPlaceholder}
-              className="flex-1 bg-transparent outline-none text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 py-0.5"
+              className="flex-1 bg-white border border-slate-300 focus:border-blue-500 rounded-xl px-3 py-1.5 outline-none text-xs sm:text-sm text-slate-900 placeholder:text-slate-400"
             />
 
             <button
@@ -1709,7 +1691,7 @@ export default function App() {
               onClick={() => setShowChatStickers((p) => !p)}
               disabled={status !== 'connected'}
               title={t.stickerPicker}
-              className="text-slate-400 hover:text-amber-500 disabled:text-slate-300 p-1 cursor-pointer"
+              className="text-slate-500 hover:text-amber-500 disabled:text-slate-300 p-1.5 cursor-pointer"
             >
               <Smile className="w-4 h-4" />
             </button>
@@ -1717,7 +1699,7 @@ export default function App() {
             <button
               type="submit"
               disabled={status !== 'connected' || !draft.trim()}
-              className="text-blue-600 hover:text-blue-500 disabled:text-slate-300 p-1 cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 text-white p-2 rounded-xl cursor-pointer transition"
             >
               <Send className="w-4 h-4" />
             </button>
