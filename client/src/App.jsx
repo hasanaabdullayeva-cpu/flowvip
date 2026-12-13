@@ -131,7 +131,7 @@ export default function App() {
 
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [mirrorCam, setMirrorCam] = useState(true);
+  const [mirrorCam, setMirrorCam] = useState(false);
   const [videoQuality, setVideoQuality] = useState('hd');
   const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
@@ -261,7 +261,6 @@ export default function App() {
     }
   }, [status]);
 
-  // Qidiruv paytida tanlangan jins bo'yicha darrov mos kelmasa foydalanuvchini ogohlantirish
   useEffect(() => {
     if (status !== 'searching' || lookingFor === 'all') {
       setGenderWaitAlert(false);
@@ -1113,12 +1112,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Asosiy ekran: Telefonda vertikal (skrinshotdagi tartib), noutbukda 2 ustun */}
+      {/* 2 ta asosiy ekran: yonma-yon (desktop) va ustma-ust (mobil) */}
       <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-3">
-        {/* 1-EKRAN: Suhbatdosh videosi + (Mobil uchun Start/Jins/Davlat bloki) */}
+        {/* 1-EKRAN: Suhbatdosh videosi (kamera qanday tursa shunday, to'liq oynada) */}
         <section className="flex flex-col min-h-0 relative">
-          <div className="relative flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center min-h-[250px] sm:min-h-[300px] lg:h-full">
-            {/* Ulangan suhbatdoshning davlati va jinsi */}
+          <div className="relative flex-1 bg-[#25282e] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center min-h-[250px] sm:min-h-[300px] lg:h-full">
             {status === 'connected' && (
               <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
                 {partnerCountry && (
@@ -1139,7 +1137,7 @@ export default function App() {
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`w-full h-full object-contain bg-[#181a1f] ${hasRemoteStream ? 'block' : 'hidden'}`}
+              className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
             {status === 'connected' && peerStage && (
@@ -1209,7 +1207,6 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Mobil ekranda markazda tezkor START / NEXT */}
                 <div className="lg:hidden my-1.5 flex items-center gap-2">
                   {status === 'idle' ? (
                     <button
@@ -1239,7 +1236,6 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Jins filtri bo'yicha kutish ogohlantirishi */}
                 {genderWaitAlert && status === 'searching' && (
                   <div className="mt-2 mx-2 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
                     <span className="inline-flex items-center gap-1 text-left">
@@ -1264,7 +1260,6 @@ export default function App() {
                     : t.connectedDesc}
                 </p>
 
-                {/* Mobil skrinshotdagidek 2 ta yirik tugma: JINS va DAVLAT */}
                 <div className="mt-2.5 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
                   <button
                     type="button"
@@ -1309,7 +1304,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Davlat tanlash oynasi */}
             {showCountryPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1380,7 +1374,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Jins tanlash oynasi (O'zingizning jinsingiz + Kimni qidirish) */}
             {showGenderPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1443,7 +1436,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Desktop pastki 4 asosiy tugma */}
           <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
             {status === 'idle' ? (
               <button
@@ -1511,7 +1503,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* 2-EKRAN: O'z kamerangiz + 1 edit & 1 rasm + sozlamalar + chat */}
+        {/* 2-EKRAN: O'z kamerangiz + sozlamalar + chat */}
         <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
           <div
             ref={localCamBoxRef}
