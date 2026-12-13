@@ -74,7 +74,6 @@ const COUNTRY_NAMES = {
   BR: 'Brazil',
 };
 
-// Har qanday davlat kodi (masalan, UZ, RU, BR, DE) uchun avtomatik bayroq komponenti
 function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   if (!code || code === 'ALL') {
     return <span className="text-sm leading-none">🌍</span>;
@@ -101,7 +100,6 @@ export default function App() {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const tRef = useRef(t);
 
-  // Davlat va Jins filtrlari
   const [country, setCountry] = useState(() => {
     return localStorage.getItem('flowvip_country') || 'UZ';
   });
@@ -115,6 +113,8 @@ export default function App() {
     return localStorage.getItem('flowvip_looking_for') || 'all';
   });
   const [showGenderPicker, setShowGenderPicker] = useState(false);
+
+  const [partnerCountry, setPartnerCountry] = useState(null);
 
   const countryRef = useRef(country);
   const myGenderRef = useRef(myGender);
@@ -227,7 +227,6 @@ export default function App() {
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [lookingFor]);
 
-  // Kirganda foydalanuvchi davlatini avtomatik aniqlash (standart UZ)
   useEffect(() => {
     let active = true;
     fetch('https://ipapi.co/json/')
@@ -564,6 +563,7 @@ export default function App() {
     pendingCandidatesRef.current = [];
     setHasRemoteStream(false);
     setPeerStage(null);
+    setPartnerCountry(null);
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
   }
 
@@ -671,7 +671,8 @@ export default function App() {
       setStatus('searching');
     });
 
-    socket.on('matched', async ({ partnerId: pId, initiator }) => {
+    socket.on('matched', async ({ partnerId: pId, initiator, partnerCountry: pCountry }) => {
+      setPartnerCountry(pCountry || 'UZ');
       setMessages([
         {
           id: Date.now(),
@@ -1009,7 +1010,6 @@ export default function App() {
       <input ref={musicInputRef} type="file" accept="audio/*" onChange={handleSelectMusicFile} className="hidden" />
       <audio ref={musicAudioElRef} loop className="hidden" />
 
-      {/* Yuqori panel */}
       <header className="bg-slate-950 text-white px-3 py-1.5 flex items-center justify-between gap-2 border-b border-white/10 text-xs shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
@@ -1067,16 +1067,23 @@ export default function App() {
         </div>
       )}
 
-      {/* Asosiy 2 ekranli maket */}
       <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-24 lg:pb-3">
         {/* 1-EKRAN: Suhbatdosh videosi */}
         <section className="flex flex-col min-h-0 relative">
-          <div className="relative flex-1 bg-[#2b2e33] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-full">
+          <div className="relative flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex items-center justify-center h-[28vh] min-h-[170px] sm:min-h-[250px] lg:h-full">
+            {/* Ulangan odamning davlati va bayrog'i */}
+            {status === 'connected' && partnerCountry && (
+              <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow">
+                <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
+                <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
+              </div>
+            )}
+
             <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
-              className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
+              className={`w-full h-full object-contain bg-[#181a1f] ${hasRemoteStream ? 'block' : 'hidden'}`}
             />
 
             {status === 'connected' && peerStage && (
@@ -1174,7 +1181,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Davlat tanlash oynasi (ALL + hozir onlayn davlatlar) */}
             {showCountryPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1245,7 +1251,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Jins tanlash oynasi (O'zingizning jinsingiz + Kimni qidirish) */}
             {showGenderPicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1308,7 +1313,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Desktop pastki 4 asosiy tugma (Start/Next, Stop, Davlat, Jins) */}
           <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
             {status === 'idle' ? (
               <button
@@ -1401,7 +1405,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Tez boshqaruv tugmalari (Voice Mute va Settings) */}
             <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
               <button
                 type="button"

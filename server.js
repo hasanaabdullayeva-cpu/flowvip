@@ -82,7 +82,6 @@ function isCompatibleMatch(idA, idB) {
   const a = getProfile(idA);
   const b = getProfile(idB);
 
-  // Davlat tekshiruvi: 'ALL' bo'lsa hammaga mos, aks holda ikkala tomon ham bir xil davlatni xohlashi kerak
   const countryOk =
     a.country === 'ALL' ||
     b.country === 'ALL' ||
@@ -90,7 +89,6 @@ function isCompatibleMatch(idA, idB) {
 
   if (!countryOk) return false;
 
-  // Jins filtri tekshiruvi
   const aWantsB = a.lookingFor === 'all' || b.gender === 'all' || a.lookingFor === b.gender;
   const bWantsA = b.lookingFor === 'all' || a.gender === 'all' || b.lookingFor === a.gender;
 
