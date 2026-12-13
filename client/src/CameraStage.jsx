@@ -40,13 +40,13 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
     <img
       src={`https://flagcdn.com/w40/${clean}.png`}
       alt={clean.toUpperCase()}
-      className={`${sizeClass} rounded-[2px] object-cover inline-block shrink-0 border border-slate-300 bg-white`}
+      className={`${sizeClass} rounded-[2px] object-cover inline-block shrink-0 border border-white/25 bg-slate-800`}
       loading="lazy"
     />
   );
 }
 
-// Suhbatdosh kamerasi bloki: kadr kesilmasdan, yonlari och/chat dizayniga mos
+// Suhbatdosh kamerasi bloki: klassik chatroulette uslubi (oyna to'liq, yon bo'shliqsiz)
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -58,17 +58,17 @@ export function RemoteCameraView({
   children,
 }) {
   return (
-    <div className="relative h-[290px] sm:h-[330px] lg:h-full lg:flex-1 bg-[#e8eff8] text-slate-900 rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div className="relative h-[290px] sm:h-[330px] lg:h-full lg:flex-1 bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
           {partnerCountry && (
-            <div className="bg-white/90 text-slate-900 border border-slate-300/80 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm backdrop-blur-xs">
+            <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow">
               <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
               <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
             </div>
           )}
           {partnerGender && partnerGender !== 'all' && (
-            <div className="bg-white/90 text-blue-700 border border-slate-300/80 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-xs">
+            <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
               {genderLabelText(partnerGender)}
             </div>
           )}
@@ -79,7 +79,7 @@ export function RemoteCameraView({
         ref={remoteVideoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-contain object-center bg-[#e8eff8] scale-x-[-1] ${
+        className={`w-full h-full object-cover object-center scale-x-[-1] ${
           hasRemoteStream ? 'block' : 'hidden'
         }`}
       />
@@ -90,7 +90,7 @@ export function RemoteCameraView({
             <div
               key={`peer-st-${st.id}`}
               style={{ left: `${st.x}%`, top: `${st.y}%` }}
-              className="absolute z-20 text-2xl sm:text-4xl pointer-events-none drop-shadow-[0_2px_6px_rgba(15,23,42,0.35)] -translate-x-1/2 -translate-y-1/2"
+              className="absolute z-20 text-2xl sm:text-4xl pointer-events-none drop-shadow-lg -translate-x-1/2 -translate-y-1/2"
             >
               {st.sticker}
             </div>
@@ -102,7 +102,7 @@ export function RemoteCameraView({
                 left: `${peerStage.editPos?.x ?? 22}%`,
                 top: `${peerStage.editPos?.y ?? 24}%`,
               }}
-              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-white border-2 border-slate-300 shadow-lg p-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             >
               <video
                 src={peerStage.editDataUrl}
@@ -121,7 +121,7 @@ export function RemoteCameraView({
                 left: `${peerStage.photoPos?.x ?? 72}%`,
                 top: `${peerStage.photoPos?.y ?? 30}%`,
               }}
-              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-white border-2 border-slate-300 shadow-lg p-1 overflow-hidden -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              className="absolute z-20 w-28 sm:w-36 rounded-xl bg-black/90 border-2 border-white shadow-xl p-1 overflow-hidden -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             >
               <img
                 src={peerStage.photoDataUrl}
@@ -134,7 +134,7 @@ export function RemoteCameraView({
           )}
 
           {peerStage.musicTitle && (
-            <div className="absolute top-2.5 right-2.5 z-20 bg-white/90 text-emerald-700 border border-slate-300/80 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm">
+            <div className="absolute top-2.5 right-2.5 z-20 bg-black/75 border border-white/25 rounded-full px-2.5 py-1 text-[11px] text-emerald-300">
               ♪ {peerStage.musicTitle}
             </div>
           )}
@@ -146,7 +146,7 @@ export function RemoteCameraView({
   );
 }
 
-// Foydalanuvchi kamerasi bloki: kadr kesilmasdan, yonlari och/chat dizayniga mos
+// Foydalanuvchi kamerasi bloki: klassik chatroulette uslubi (oyna to'liq, yon bo'shliqsiz)
 export function LocalCameraView({
   lang,
   localCamBoxRef,
@@ -182,21 +182,21 @@ export function LocalCameraView({
   return (
     <div
       ref={localCamBoxRef}
-      className="relative h-[290px] sm:h-[330px] lg:h-auto lg:flex-1 bg-[#eef4fb] flex items-center justify-center overflow-hidden select-none shrink-0"
+      className="relative h-[290px] sm:h-[330px] lg:h-auto lg:flex-1 bg-[#2b2e34] flex items-center justify-center overflow-hidden select-none shrink-0"
     >
       <video
         ref={localVideoRef}
         autoPlay
         playsInline
         muted
-        className={`w-full h-full object-contain object-center bg-[#eef4fb] ${
+        className={`w-full h-full object-cover object-center ${
           mirrorCam ? 'scale-x-[-1]' : ''
         } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
       />
 
       {(mediaMode !== 'av' || !camEnabled) && (
-        <div className="text-center text-slate-600 px-4 pointer-events-none">
-          <VideoOff className="w-7 h-7 mx-auto mb-1 text-slate-500" />
+        <div className="text-center text-zinc-200 px-4 pointer-events-none">
+          <VideoOff className="w-7 h-7 mx-auto mb-1 text-zinc-300" />
           <p className="text-xs font-medium">
             {mediaMode !== 'av' ? t.noCamera : t.camOff}
           </p>
@@ -207,16 +207,16 @@ export function LocalCameraView({
         <button
           type="button"
           onClick={onToggleVoiceMute}
-          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow-sm cursor-pointer border backdrop-blur-xs ${
+          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow cursor-pointer border ${
             voiceMutedForPeer
-              ? 'bg-rose-600 text-white border-rose-500'
-              : 'bg-white/90 hover:bg-white text-slate-900 border-slate-300/80'
+              ? 'bg-rose-600 text-white border-rose-300'
+              : 'bg-slate-950/75 hover:bg-slate-950/90 text-white border-white/20'
           }`}
         >
           {voiceMutedForPeer ? (
             <VolumeX className="w-3.5 h-3.5" />
           ) : (
-            <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
           )}
           <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
         </button>
@@ -224,10 +224,10 @@ export function LocalCameraView({
         <button
           type="button"
           onClick={onToggleSettings}
-          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow-sm cursor-pointer border backdrop-blur-xs ${
+          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow cursor-pointer border ${
             showSettings
-              ? 'bg-blue-600 text-white border-blue-500'
-              : 'bg-white/90 hover:bg-white text-slate-900 border-slate-300/80'
+              ? 'bg-indigo-600 text-white border-indigo-300'
+              : 'bg-slate-950/75 hover:bg-slate-950/90 text-white border-white/20'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -244,7 +244,7 @@ export function LocalCameraView({
           <div
             onMouseDown={(e) => onDragStart(e, st.id)}
             onTouchStart={(e) => onDragStart(e, st.id)}
-            className="text-2xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-[0_2px_6px_rgba(15,23,42,0.35)]"
+            className="text-2xl sm:text-4xl cursor-grab active:cursor-grabbing drop-shadow-lg"
             title={t.dragHint}
           >
             {st.sticker}
@@ -268,9 +268,9 @@ export function LocalCameraView({
           onMouseDown={(e) => onDragStart(e, 'editBox')}
           onTouchStart={(e) => onDragStart(e, 'editBox')}
           style={{ left: `${editPos.x}%`, top: `${editPos.y}%` }}
-          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-white text-slate-900 border-2 border-slate-300 shadow-lg p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
+          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
         >
-          <div className="flex items-center justify-between gap-1 text-[9px] text-slate-700 px-0.5 pb-0.5">
+          <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
             <span className="truncate font-semibold">{myEdit.name}</span>
             <button
               type="button"
@@ -278,7 +278,7 @@ export function LocalCameraView({
                 e.stopPropagation();
                 onRemoveEdit();
               }}
-              className="text-rose-600 hover:text-rose-500 cursor-pointer shrink-0"
+              className="text-rose-300 hover:text-rose-200 cursor-pointer shrink-0"
               title={t.removeHint}
             >
               <Trash2 className="w-2.5 h-2.5" />
@@ -291,7 +291,7 @@ export function LocalCameraView({
             playsInline
             loop
             muted={myEdit.muted}
-            className="w-full h-16 sm:h-20 object-cover rounded-lg bg-slate-900"
+            className="w-full h-16 sm:h-20 object-cover rounded-lg bg-black"
           />
           <div className="grid grid-cols-2 gap-1 pt-0.5 text-[9px]">
             <button
@@ -300,7 +300,7 @@ export function LocalCameraView({
                 e.stopPropagation();
                 onToggleEditPlay();
               }}
-              className="py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center gap-0.5 cursor-pointer"
+              className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-0.5 cursor-pointer"
             >
               {myEdit.paused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
               <span>{myEdit.paused ? t.play : t.pause}</span>
@@ -311,7 +311,7 @@ export function LocalCameraView({
                 e.stopPropagation();
                 onToggleEditMute();
               }}
-              className="py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center gap-0.5 cursor-pointer"
+              className="py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center gap-0.5 cursor-pointer"
             >
               {myEdit.muted ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5" />}
               <span>{myEdit.muted ? t.mediaSoundOff : t.mediaSoundOn}</span>
@@ -325,9 +325,9 @@ export function LocalCameraView({
           onMouseDown={(e) => onDragStart(e, 'photoBox')}
           onTouchStart={(e) => onDragStart(e, 'photoBox')}
           style={{ left: `${photoPos.x}%`, top: `${photoPos.y}%` }}
-          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-white text-slate-900 border-2 border-slate-300 shadow-lg p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
+          className="absolute z-30 w-28 sm:w-36 rounded-xl bg-black/90 text-white border-2 border-white shadow-xl p-1 -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing"
         >
-          <div className="flex items-center justify-between gap-1 text-[9px] text-slate-700 px-0.5 pb-0.5">
+          <div className="flex items-center justify-between gap-1 text-[9px] text-slate-200 px-0.5 pb-0.5">
             <span className="truncate font-semibold">
               {photoIdx + 1}/{photos.length} • {currentPhoto.name}
             </span>
@@ -337,13 +337,13 @@ export function LocalCameraView({
                 e.stopPropagation();
                 onRemovePhotos();
               }}
-              className="text-rose-600 hover:text-rose-500 cursor-pointer shrink-0"
+              className="text-rose-300 hover:text-rose-200 cursor-pointer shrink-0"
               title={t.removeHint}
             >
               <Trash2 className="w-2.5 h-2.5" />
             </button>
           </div>
-          <div className="overflow-hidden rounded-lg bg-slate-900">
+          <div className="overflow-hidden rounded-lg bg-black">
             <img
               src={currentPhoto.url}
               alt={currentPhoto.name}
@@ -360,7 +360,7 @@ export function LocalCameraView({
                   e.stopPropagation();
                   onSwitchPhoto(1);
                 }}
-                className="flex-1 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center cursor-pointer"
+                className="flex-1 py-0.5 rounded bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
               >
                 <span>{t.nextPhotoBtn}</span>
                 <ChevronRight className="w-2.5 h-2.5" />
