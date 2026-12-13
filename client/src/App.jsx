@@ -1484,10 +1484,10 @@ export default function App() {
           </section>
         )}
 
-        {/* O'ng ustun: kamera yuqorida, boshqaruv va yozishma oynasi darhol uning ostida */}
+  {/* O'ng ustun: kamera yuqorida, boshqaruv va yozishma oynasi darhol uning ostida */}
         <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           {!fullChatMode && (
-            <div className="h-[130px] sm:h-[165px] lg:h-[48%] shrink-0 overflow-hidden">
+            <div className="h-[115px] sm:h-[145px] lg:h-[44%] shrink-0 overflow-hidden">
               <LocalCameraView
                 lang={lang}
                 localCamBoxRef={localCamBoxRef}
@@ -1516,7 +1516,6 @@ export default function App() {
                 }}
                 onSwitchPhoto={switchPhoto}
                 onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
-                compactMode={true}
               />
             </div>
           )}
