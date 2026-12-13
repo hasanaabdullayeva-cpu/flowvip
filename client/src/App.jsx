@@ -1484,10 +1484,10 @@ export default function App() {
           </section>
         )}
 
-        {/* O'ng ustun: telefon va noutbuk uchun moslashuvchan kamera + chat */}
+        {/* O'ng ustun: kamera yuqorida, boshqaruv va yozishma oynasi darhol uning ostida */}
         <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           {!fullChatMode && (
-            <div className="h-[135px] sm:h-[175px] lg:h-[55%] shrink-0 flex flex-col min-h-0">
+            <div className="h-[130px] sm:h-[165px] lg:h-[48%] shrink-0 overflow-hidden">
               <LocalCameraView
                 lang={lang}
                 localCamBoxRef={localCamBoxRef}
@@ -1549,7 +1549,7 @@ export default function App() {
             />
           )}
 
-          {/* Kamera tashqarisidagi qulay boshqaruv va suhbatdosh davlati paneli */}
+          {/* Kamera ostidagi boshqaruv satri */}
           <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
             <div className="flex items-center gap-1.5">
               <button
@@ -1608,7 +1608,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Yozishma (chat) oynasi: qolgan barcha bo'sh joyni tekis egallaydi */}
+          {/* Yozishma (chat) oynasi */}
           <div className="flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden">
             <div className="px-2.5 py-1 bg-[#f1f6fc] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-600 shrink-0">
               <span className="truncate">{t.rulesText}</span>
@@ -1654,7 +1654,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Xabar yozish inputi: telefon va noutbukda doim pastda ko'rinadi */}
           <form
             onSubmit={handleChatSubmit}
             className="relative px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0"
