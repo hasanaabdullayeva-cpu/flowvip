@@ -3,7 +3,6 @@ import {
   VideoOff,
   VolumeX,
   Volume2,
-  SlidersHorizontal,
   Play,
   Pause,
   ChevronRight,
@@ -46,7 +45,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki: klassik chatroulette uslubi (oyna to'liq, yon bo'shliqsiz)
+// Suhbatdosh kamerasi bloki
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -55,10 +54,17 @@ export function RemoteCameraView({
   partnerGender,
   peerStage,
   genderLabelText,
+  compactMode = false,
   children,
 }) {
   return (
-    <div className="relative h-[290px] sm:h-[330px] lg:h-full lg:flex-1 bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div
+      className={`relative ${
+        compactMode
+          ? 'h-[150px] sm:h-[180px] lg:h-[210px]'
+          : 'h-[260px] sm:h-[310px] lg:h-full lg:flex-1'
+      } bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0 transition-[height] duration-150`}
+    >
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
           {partnerCountry && (
@@ -146,7 +152,7 @@ export function RemoteCameraView({
   );
 }
 
-// Foydalanuvchi kamerasi bloki: klassik chatroulette uslubi (oyna to'liq, yon bo'shliqsiz)
+// Foydalanuvchi kamerasi bloki: tugmalar kamera ichidan olinib, tashqariga chiqarildi
 export function LocalCameraView({
   lang,
   localCamBoxRef,
@@ -154,10 +160,6 @@ export function LocalCameraView({
   mediaMode,
   camEnabled,
   mirrorCam,
-  voiceMutedForPeer,
-  showSettings,
-  onToggleVoiceMute,
-  onToggleSettings,
   myStickers,
   onDragStart,
   onRemoveSticker,
@@ -175,6 +177,7 @@ export function LocalCameraView({
   onRemovePhotos,
   onSwitchPhoto,
   onTogglePhotoAsVideo,
+  compactMode = false,
   children,
 }) {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
@@ -182,7 +185,11 @@ export function LocalCameraView({
   return (
     <div
       ref={localCamBoxRef}
-      className="relative h-[290px] sm:h-[330px] lg:h-auto lg:flex-1 bg-[#2b2e34] flex items-center justify-center overflow-hidden select-none shrink-0"
+      className={`relative ${
+        compactMode
+          ? 'h-[140px] sm:h-[170px] lg:h-[190px]'
+          : 'h-[260px] sm:h-[310px] lg:h-auto lg:flex-1'
+      } bg-[#2b2e34] flex items-center justify-center overflow-hidden select-none shrink-0 transition-[height] duration-150`}
     >
       <video
         ref={localVideoRef}
@@ -202,38 +209,6 @@ export function LocalCameraView({
           </p>
         </div>
       )}
-
-      <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onToggleVoiceMute}
-          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow cursor-pointer border ${
-            voiceMutedForPeer
-              ? 'bg-rose-600 text-white border-rose-300'
-              : 'bg-slate-950/75 hover:bg-slate-950/90 text-white border-white/20'
-          }`}
-        >
-          {voiceMutedForPeer ? (
-            <VolumeX className="w-3.5 h-3.5" />
-          ) : (
-            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-          )}
-          <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleSettings}
-          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 shadow cursor-pointer border ${
-            showSettings
-              ? 'bg-indigo-600 text-white border-indigo-300'
-              : 'bg-slate-950/75 hover:bg-slate-950/90 text-white border-white/20'
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>{t.settingsBtn}</span>
-        </button>
-      </div>
 
       {myStickers.map((st) => (
         <div

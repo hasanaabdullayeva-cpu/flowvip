@@ -5,6 +5,8 @@ import {
   VideoOff,
   Mic,
   MicOff,
+  VolumeX,
+  Volume2,
   Send,
   Search,
   SlidersHorizontal,
@@ -27,6 +29,9 @@ import {
   Users,
   AlertTriangle,
   GripHorizontal,
+  MessageSquare,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import { CountryFlag, RemoteCameraView, LocalCameraView } from './CameraStage';
@@ -120,10 +125,10 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
+  const [fullChatMode, setFullChatMode] = useState(false);
 
-  // Qo'l yoki sichqoncha bilan tortiladigan chat balandligi (px)
-  const [chatHeight, setChatHeight] = useState(96);
-  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 96 });
+  const [chatHeight, setChatHeight] = useState(110);
+  const chatResizeRef = useRef({ active: false, startY: 0, startHeight: 110 });
 
   const [myEdit, setMyEdit] = useState(null);
   const [editPos, setEditPos] = useState({ x: 22, y: 24 });
@@ -316,7 +321,6 @@ export default function App() {
     };
   }, []);
 
-  // Kamera ustidagi elementlarni hamda chat oynasini qo'l/sichqoncha bilan tortish
   useEffect(() => {
     function handleMove(e) {
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -325,7 +329,8 @@ export default function App() {
       if (chatResizeRef.current.active) {
         if (e.touches) e.preventDefault();
         const deltaY = chatResizeRef.current.startY - clientY;
-        const nextHeight = Math.min(280, Math.max(64, chatResizeRef.current.startHeight + deltaY));
+        const maxAllowed = Math.max(240, Math.round(window.innerHeight * 0.65));
+        const nextHeight = Math.min(maxAllowed, Math.max(68, chatResizeRef.current.startHeight + deltaY));
         setChatHeight(nextHeight);
         return;
       }
@@ -384,8 +389,30 @@ export default function App() {
 
   function getVideoConstraints(quality = videoQuality) {
     return quality === 'sd'
-      ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
-      : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
+      ? {
+          facingMode: 'user',
+          width: { ideal: 1280, min: 640 },
+          height: { ideal: 720, min: 480 },
+          frameRate: { ideal: 30, min: 20 },
+        }
+      : {
+          facingMode: 'user',
+          width: { ideal: 1920, min: 1280 },
+          height: { ideal: 1080, min: 720 },
+          frameRate: { ideal: 30, min: 24 },
+        };
+  }
+
+  async function tuneSenderBitrate(pc) {
+    try {
+      const videoSender = pc?.getSenders().find((s) => s.track?.kind === 'video');
+      if (!videoSender || typeof videoSender.getParameters !== 'function') return;
+      const params = videoSender.getParameters();
+      params.encodings = params.encodings && params.encodings.length > 0 ? params.encodings : [{}];
+      params.encodings[0].maxBitrate = 2_500_000;
+      params.encodings[0].maxFramerate = 30;
+      await videoSender.setParameters(params);
+    } catch {}
   }
 
   async function ensureLocalMedia() {
@@ -425,6 +452,7 @@ export default function App() {
 
     try {
       await oldVideoTrack.applyConstraints(getVideoConstraints(nextQuality));
+      await tuneSenderBitrate(pcRef.current);
     } catch {
       if (navigator.mediaDevices?.getUserMedia) {
         try {
@@ -445,6 +473,7 @@ export default function App() {
             const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video');
             if (sender) {
               await sender.replaceTrack(newTrack);
+              await tuneSenderBitrate(pcRef.current);
             }
           }
         } catch {}
@@ -634,6 +663,7 @@ export default function App() {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         setHasRemoteStream(true);
+        tuneSenderBitrate(pc);
         emitStageToPeer();
         if (remoteVideoRef.current?.srcObject) {
           remoteVideoRef.current.play().catch(() => {});
@@ -656,6 +686,7 @@ export default function App() {
           pc.addTrack(track, localStream);
         }
       });
+      await tuneSenderBitrate(pc);
     }
 
     if (isInitiator) {
@@ -1021,6 +1052,14 @@ export default function App() {
     setDraft('');
   }
 
+  function toggleFullChat() {
+    setFullChatMode((prev) => {
+      const next = !prev;
+      setChatHeight(next ? Math.max(240, Math.round(window.innerHeight * 0.42)) : 110);
+      return next;
+    });
+  }
+
   function genderLabelText(val) {
     if (val === 'male') return t.genderMale;
     if (val === 'female') return t.genderFemale;
@@ -1039,6 +1078,8 @@ export default function App() {
     }
     return Array.from(map.entries()).map(([code, count]) => ({ code, count }));
   })();
+
+  const isChatExpanded = fullChatMode || chatHeight > 155;
 
   return (
     <div className="min-h-screen lg:h-screen bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
@@ -1122,539 +1163,604 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-3">
-        <section className="flex flex-col min-h-0 relative">
-          <RemoteCameraView
-            remoteVideoRef={remoteVideoRef}
-            hasRemoteStream={hasRemoteStream}
-            status={status}
-            partnerCountry={partnerCountry}
-            partnerGender={partnerGender}
-            peerStage={peerStage}
-            genderLabelText={genderLabelText}
-          >
-            {!hasRemoteStream && (
-              <div className="px-3 py-2 text-center max-w-md flex flex-col items-center z-10 w-full">
-                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
-                  {status === 'searching' ? (
-                    <Search className="w-5 h-5 sm:w-8 sm:h-8 text-emerald-400 animate-pulse" />
-                  ) : (
-                    <Sparkles className="w-5 h-5 sm:w-8 sm:h-8 text-white" />
-                  )}
-                </div>
+      <main
+        className={`flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 ${
+          fullChatMode ? 'lg:grid-cols-1' : 'lg:grid-cols-2'
+        } gap-2.5 pb-16 lg:pb-3`}
+      >
+        {!fullChatMode && (
+          <section className="flex flex-col min-h-0 relative">
+            <RemoteCameraView
+              remoteVideoRef={remoteVideoRef}
+              hasRemoteStream={hasRemoteStream}
+              status={status}
+              partnerCountry={partnerCountry}
+              partnerGender={partnerGender}
+              peerStage={peerStage}
+              genderLabelText={genderLabelText}
+              compactMode={isChatExpanded}
+            >
+              {!hasRemoteStream && (
+                <div className="px-3 py-2 text-center max-w-md flex flex-col items-center z-10 w-full">
+                  <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full border-4 border-white/90 bg-white/10 flex items-center justify-center mb-1.5 shadow-md">
+                    {status === 'searching' ? (
+                      <Search className="w-5 h-5 sm:w-8 sm:h-8 text-emerald-400 animate-pulse" />
+                    ) : (
+                      <Sparkles className="w-5 h-5 sm:w-8 sm:h-8 text-white" />
+                    )}
+                  </div>
 
-                <div className="lg:hidden my-1.5 flex items-center gap-2">
-                  {status === 'idle' ? (
+                  <div className="lg:hidden my-1.5 flex items-center gap-2">
+                    {status === 'idle' ? (
+                      <button
+                        type="button"
+                        onClick={handleStartSearch}
+                        className="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                      >
+                        {t.start}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                      >
+                        {t.next}
+                      </button>
+                    )}
+                  </div>
+
+                  <h1 className="text-lg sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
+                  <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    <CountryFlag code={country} sizeClass="w-4 h-3" />
+                    <span>
+                      {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
+                    </span>
+                  </div>
+
+                  {genderWaitAlert && status === 'searching' && (
+                    <div className="mt-2 mx-2 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-left">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>{t.genderWaitWarning(genderLabelText(lookingFor))}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateGenderFilter(myGender, 'all')}
+                        className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0 cursor-pointer"
+                      >
+                        {t.switchToAllBtn}
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
+                    {status === 'idle'
+                      ? t.idleDesc
+                      : status === 'searching'
+                      ? t.searchingDesc
+                      : t.connectedDesc}
+                  </p>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
                     <button
                       type="button"
-                      onClick={handleStartSearch}
-                      className="px-6 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                      onClick={() => {
+                        setShowCountryPicker(false);
+                        setShowGenderPicker((p) => !p);
+                      }}
+                      className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
                     >
-                      {t.start}
+                      <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span className="truncate">
+                        {t.genderBtn}: {genderLabelText(lookingFor)}
+                      </span>
                     </button>
-                  ) : (
+
                     <button
                       type="button"
-                      onClick={handleNext}
-                      className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs tracking-wide shadow-lg border border-blue-300/40 cursor-pointer"
+                      onClick={() => {
+                        setShowGenderPicker(false);
+                        setShowCountryPicker((p) => !p);
+                      }}
+                      className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
                     >
-                      {t.next}
+                      <CountryFlag code={country} sizeClass="w-4 h-3" />
+                      <span className="truncate">
+                        {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
+                      </span>
                     </button>
-                  )}
-                </div>
+                  </div>
 
-                <h1 className="text-lg sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
-                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  <CountryFlag code={country} sizeClass="w-4 h-3" />
-                  <span>
-                    {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
-                  </span>
+                  <div className="mt-2 hidden lg:flex gap-2 justify-center">
+                    <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Web & Mobile</span>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
+                      <CountryFlag code={country} sizeClass="w-4 h-3" />
+                      <span>{COUNTRY_NAMES[country] || country}</span>
+                    </div>
+                  </div>
                 </div>
+              )}
 
-                {genderWaitAlert && status === 'searching' && (
-                  <div className="mt-2 mx-2 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex flex-col sm:flex-row items-center justify-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-left">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span>{t.genderWaitWarning(genderLabelText(lookingFor))}</span>
+              {showCountryPicker && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-sky-400" />
+                      <span>{t.countryBtn}</span>
                     </span>
                     <button
                       type="button"
-                      onClick={() => updateGenderFilter(myGender, 'all')}
-                      className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0 cursor-pointer"
+                      onClick={() => setShowCountryPicker(false)}
+                      className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
                     >
-                      {t.switchToAllBtn}
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                )}
 
-                <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
-                  {status === 'idle'
-                    ? t.idleDesc
-                    : status === 'searching'
-                    ? t.searchingDesc
-                    : t.connectedDesc}
-                </p>
-
-                <div className="mt-2.5 grid grid-cols-2 gap-2 w-full max-w-xs lg:hidden px-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowCountryPicker(false);
-                      setShowGenderPicker((p) => !p);
-                    }}
-                    className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                    onClick={() => selectCountryCode('ALL')}
+                    className={`w-full px-3 py-2 rounded-xl flex items-center justify-between cursor-pointer transition ${
+                      country === 'ALL'
+                        ? 'bg-blue-600 text-white font-semibold'
+                        : 'bg-white/10 hover:bg-white/15 text-slate-200'
+                    }`}
                   >
-                    <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span className="truncate">
-                      {t.genderBtn}: {genderLabelText(lookingFor)}
+                    <span className="inline-flex items-center gap-2">
+                      <CountryFlag code="ALL" />
+                      <span>{t.allCountries}</span>
+                    </span>
+                    <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
+                      {onlineCount}
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowGenderPicker(false);
-                      setShowCountryPicker((p) => !p);
-                    }}
-                    className="py-2 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
-                  >
-                    <CountryFlag code={country} sizeClass="w-4 h-3" />
-                    <span className="truncate">
-                      {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
+                  <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                    {availableCountryOptions.map((item) => (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => selectCountryCode(item.code)}
+                        className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between cursor-pointer transition ${
+                          country === item.code
+                            ? 'bg-emerald-600 text-white font-semibold'
+                            : 'bg-white/5 hover:bg-white/15 text-slate-200'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <CountryFlag code={item.code} sizeClass="w-5 h-3.5" />
+                          <span>
+                            {COUNTRY_NAMES[item.code] || item.code} ({item.code})
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-emerald-300">
+                          {t.onlineInCountry(item.count)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {availableCountryOptions.length <= 1 && (
+                    <p className="text-[11px] text-slate-400 leading-snug">
+                      {t.noOtherCountriesYet}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {showGenderPicker && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-sky-400" />
+                      <span>{t.genderBtn}</span>
                     </span>
-                  </button>
-                </div>
-
-                <div className="mt-2 hidden lg:flex gap-2 justify-center">
-                  <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Web & Mobile</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowGenderPicker(false)}
+                      className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                    <CountryFlag code={country} sizeClass="w-4 h-3" />
-                    <span>{COUNTRY_NAMES[country] || country}</span>
+
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-slate-400">{t.myGenderLabel}</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {['all', 'male', 'female'].map((g) => (
+                        <button
+                          key={`my-${g}`}
+                          type="button"
+                          onClick={() => updateGenderFilter(g, lookingFor)}
+                          className={`py-1.5 rounded-lg font-medium cursor-pointer ${
+                            myGender === g
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                          }`}
+                        >
+                          {genderLabelText(g)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-slate-400">{t.lookingForLabel}</div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {['all', 'male', 'female'].map((g) => (
+                        <button
+                          key={`want-${g}`}
+                          type="button"
+                          onClick={() => updateGenderFilter(myGender, g)}
+                          className={`py-1.5 rounded-lg font-medium cursor-pointer ${
+                            lookingFor === g
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                          }`}
+                        >
+                          {genderLabelText(g)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </RemoteCameraView>
 
-            {showCountryPicker && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2 text-xs"
+            <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
+              {status === 'idle' ? (
+                <button
+                  type="button"
+                  onClick={handleStartSearch}
+                  className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                >
+                  <Search className="w-5 h-5" />
+                  <span>{t.start}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                >
+                  <SkipForward className="w-5 h-5" />
+                  <span>{t.next}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleStop}
+                disabled={status === 'idle'}
+                className="h-20 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/40 cursor-pointer"
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                  <span className="font-bold flex items-center gap-1.5">
-                    <Globe className="w-4 h-4 text-sky-400" />
-                    <span>{t.countryBtn}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCountryPicker(false)}
-                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                <Square className="w-5 h-5" />
+                <span>{t.stop}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGenderPicker(false);
+                  setShowCountryPicker((p) => !p);
+                }}
+                className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
+              >
+                <div className="flex items-center gap-1.5 font-bold text-sm">
+                  <CountryFlag code={country} sizeClass="w-5 h-3.5" />
+                  <span>{t.countryBtn}</span>
                 </div>
+                <span className="text-[11px] text-slate-600 truncate max-w-full">
+                  {country === 'ALL' ? 'ALL' : `${COUNTRY_NAMES[country] || country} (${country})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCountryPicker(false);
+                  setShowGenderPicker((p) => !p);
+                }}
+                className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
+              >
+                <div className="flex items-center gap-1 font-bold text-sm">
+                  <span>{t.genderBtn}</span>
+                  <Users className="w-4 h-4 text-sky-600" />
+                </div>
+                <span className="text-[11px] text-slate-600 truncate max-w-full">
+                  {genderLabelText(myGender)} → {genderLabelText(lookingFor)}
+                </span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+          {!fullChatMode && (
+            <LocalCameraView
+              lang={lang}
+              localCamBoxRef={localCamBoxRef}
+              localVideoRef={localVideoRef}
+              mediaMode={mediaMode}
+              camEnabled={camEnabled}
+              mirrorCam={mirrorCam}
+              myStickers={myStickers}
+              onDragStart={handleCameraOverlayDragStart}
+              onRemoveSticker={removeStickerFromScreen}
+              myEdit={myEdit}
+              editPos={editPos}
+              editVideoElRef={editVideoElRef}
+              onRemoveEdit={() => setMyEdit(null)}
+              onToggleEditPlay={toggleEditPlay}
+              onToggleEditMute={toggleEditMute}
+              currentPhoto={currentPhoto}
+              photos={photos}
+              photoIdx={photoIdx}
+              photoAsVideo={photoAsVideo}
+              photoPos={photoPos}
+              onRemovePhotos={() => {
+                setPhotos([]);
+                setPhotoIdx(0);
+                setPhotoAsVideo(false);
+              }}
+              onSwitchPhoto={switchPhoto}
+              onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
+              compactMode={isChatExpanded}
+            />
+          )}
+
+          {showSettings && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="settings-panel-enter absolute top-2 left-2 right-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 max-h-[68%] overflow-y-auto space-y-2.5 text-xs shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
+                <span className="font-bold text-sm">{t.settingsBtn}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(false)}
+                  className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={toggleCamera}
+                  disabled={mediaMode !== 'av'}
+                  className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
+                >
+                  {camEnabled ? (
+                    <Video className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <VideoOff className="w-4 h-4 text-rose-400" />
+                  )}
+                  <span>{camEnabled ? t.camOn : t.camOffShort}</span>
+                </button>
 
                 <button
                   type="button"
-                  onClick={() => selectCountryCode('ALL')}
-                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between cursor-pointer transition ${
-                    country === 'ALL'
-                      ? 'bg-blue-600 text-white font-semibold'
-                      : 'bg-white/10 hover:bg-white/15 text-slate-200'
+                  onClick={toggleMic}
+                  disabled={mediaMode !== 'av'}
+                  className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
+                >
+                  {micEnabled ? (
+                    <Mic className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <MicOff className="w-4 h-4 text-rose-400" />
+                  )}
+                  <span>{micEnabled ? t.micOn : t.micOffShort}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMirrorCam((prev) => !prev)}
+                  className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1.5 font-medium cursor-pointer ${
+                    mirrorCam
+                      ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-200'
+                      : 'bg-white/10 border-white/10 text-slate-300'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <CountryFlag code="ALL" />
-                    <span>{t.allCountries}</span>
-                  </span>
-                  <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
-                    {onlineCount}
-                  </span>
+                  <FlipHorizontal2 className="w-4 h-4" />
+                  <span>{t.mirrorLabel}</span>
                 </button>
 
-                <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
-                  {availableCountryOptions.map((item) => (
+                <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
+                  {['hd', 'sd'].map((q) => (
                     <button
-                      key={item.code}
+                      key={q}
                       type="button"
-                      onClick={() => selectCountryCode(item.code)}
-                      className={`w-full px-3 py-1.5 rounded-xl flex items-center justify-between cursor-pointer transition ${
-                        country === item.code
-                          ? 'bg-emerald-600 text-white font-semibold'
-                          : 'bg-white/5 hover:bg-white/15 text-slate-200'
+                      onClick={() => applyVideoQuality(q)}
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                        videoQuality === q ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <CountryFlag code={item.code} sizeClass="w-5 h-3.5" />
-                        <span>
-                          {COUNTRY_NAMES[item.code] || item.code} ({item.code})
-                        </span>
-                      </span>
-                      <span className="text-[11px] text-emerald-300">
-                        {t.onlineInCountry(item.count)}
-                      </span>
+                      {q === 'hd' ? t.qualityHd : t.qualitySd}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    editInputRef.current?.click();
+                    setShowSettings(false);
+                  }}
+                  className="py-2 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
+                >
+                  <Film className="w-4 h-4" />
+                  <span>{t.editBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    photosInputRef.current?.click();
+                    setShowSettings(false);
+                  }}
+                  className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4" />
+                  <span>{t.photosBtn}</span>
+                </button>
+              </div>
+
+              <div className="space-y-1 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between text-[11px] text-slate-300">
+                  <span>{t.screenStickerTitle}</span>
+                  {myStickers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMyStickers([])}
+                      className="text-rose-300 underline cursor-pointer"
+                    >
+                      {t.clearStickers}
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STICKERS.map((st) => (
+                    <button
+                      key={`screen-${st}`}
+                      type="button"
+                      onClick={() => addStickerToScreen(st)}
+                      className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-base flex items-center justify-center cursor-pointer"
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-300 flex items-center gap-1">
+                    <Music className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{t.musicBtn}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => musicInputRef.current?.click()}
+                    className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {t.musicChooseFile}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PRESET_MUSIC.map((tr) => (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      onClick={() => playPresetMusic(tr)}
+                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] truncate cursor-pointer"
+                    >
+                      ▶ {tr.title}
                     </button>
                   ))}
                 </div>
 
-                {availableCountryOptions.length <= 1 && (
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {t.noOtherCountriesYet}
-                  </p>
+                {activeMusic && (
+                  <div className="flex items-center justify-between bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1">
+                    <span className="truncate text-emerald-200 text-[11px]">♪ {activeMusic.title}</span>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={toggleMusicPlay}
+                        className="px-2 py-0.5 rounded bg-white/15 cursor-pointer"
+                      >
+                        {activeMusic.playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopMusicCompletely}
+                        className="px-2 py-0.5 rounded bg-rose-600 text-[11px] cursor-pointer"
+                      >
+                        {t.musicStop}
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
-            )}
+            </div>
+          )}
 
-            {showGenderPicker && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2.5 text-xs"
-              >
-                <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                  <span className="font-bold flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-sky-400" />
-                    <span>{t.genderBtn}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowGenderPicker(false)}
-                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="text-[11px] text-slate-400">{t.myGenderLabel}</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {['all', 'male', 'female'].map((g) => (
-                      <button
-                        key={`my-${g}`}
-                        type="button"
-                        onClick={() => updateGenderFilter(g, lookingFor)}
-                        className={`py-1.5 rounded-lg font-medium cursor-pointer ${
-                          myGender === g
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-white/10 text-slate-300 hover:bg-white/15'
-                        }`}
-                      >
-                        {genderLabelText(g)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="text-[11px] text-slate-400">{t.lookingForLabel}</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {['all', 'male', 'female'].map((g) => (
-                      <button
-                        key={`want-${g}`}
-                        type="button"
-                        onClick={() => updateGenderFilter(myGender, g)}
-                        className={`py-1.5 rounded-lg font-medium cursor-pointer ${
-                          lookingFor === g
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-white/10 text-slate-300 hover:bg-white/15'
-                        }`}
-                      >
-                        {genderLabelText(g)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </RemoteCameraView>
-
-          <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
-            {status === 'idle' ? (
+          {/* Kamera tashqarisidagi qulay boshqaruv paneli: Voice Mute + Settings + Suhbatdosh davlati */}
+          <div className="px-3 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0 flex-wrap">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleStartSearch}
-                className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                onClick={toggleVoiceMuteForPeer}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs cursor-pointer border transition ${
+                  voiceMutedForPeer
+                    ? 'bg-rose-600 text-white border-rose-500'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                }`}
               >
-                <Search className="w-5 h-5" />
-                <span>{t.start}</span>
+                {voiceMutedForPeer ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                )}
+                <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
               </button>
-            ) : (
+
               <button
                 type="button"
-                onClick={handleNext}
-                className="h-20 rounded-2xl bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-blue-300/40 cursor-pointer"
+                onClick={() => setShowSettings((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-xs cursor-pointer border transition ${
+                  showSettings
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                }`}
               >
-                <SkipForward className="w-5 h-5" />
-                <span>{t.next}</span>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{t.settingsBtn}</span>
               </button>
-            )}
+            </div>
 
-            <button
-              type="button"
-              onClick={handleStop}
-              disabled={status === 'idle'}
-              className="h-20 rounded-2xl bg-gradient-to-b from-[#d59aa0] to-[#c4838a] hover:from-[#deacb1] hover:to-[#ce9097] disabled:opacity-60 text-white font-bold text-sm flex flex-col items-center justify-center gap-1 shadow-md border border-white/40 cursor-pointer"
-            >
-              <Square className="w-5 h-5" />
-              <span>{t.stop}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {status === 'connected' && partnerCountry && (
+                <div className="bg-white border border-slate-300 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 inline-flex items-center gap-1.5 shadow-2xs">
+                  <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
+                  <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowGenderPicker(false);
-                setShowCountryPicker((p) => !p);
-              }}
-              className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 font-bold text-sm">
-                <CountryFlag code={country} sizeClass="w-5 h-3.5" />
-                <span>{t.countryBtn}</span>
-              </div>
-              <span className="text-[11px] text-slate-600 truncate max-w-full">
-                {country === 'ALL' ? 'ALL' : `${COUNTRY_NAMES[country] || country} (${country})`}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowCountryPicker(false);
-                setShowGenderPicker((p) => !p);
-              }}
-              className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
-            >
-              <div className="flex items-center gap-1 font-bold text-sm">
-                <span>{t.genderBtn}</span>
-                <Users className="w-4 h-4 text-sky-600" />
-              </div>
-              <span className="text-[11px] text-slate-600 truncate max-w-full">
-                {genderLabelText(myGender)} → {genderLabelText(lookingFor)}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={toggleFullChat}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                  fullChatMode
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-white text-slate-800 border border-slate-300 hover:bg-slate-50'
+                }`}
+                title={lang === 'ru' ? 'Полноэкранный чат' : 'Full chat view'}
+              >
+                <MessageSquare className="w-3 h-3" />
+                <span>{lang === 'ru' ? 'Чат' : 'Chat'}</span>
+                {fullChatMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+              </button>
+            </div>
           </div>
-        </section>
-
-        <section className="flex flex-col min-h-0 bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden">
-          <LocalCameraView
-            lang={lang}
-            localCamBoxRef={localCamBoxRef}
-            localVideoRef={localVideoRef}
-            mediaMode={mediaMode}
-            camEnabled={camEnabled}
-            mirrorCam={mirrorCam}
-            voiceMutedForPeer={voiceMutedForPeer}
-            showSettings={showSettings}
-            onToggleVoiceMute={toggleVoiceMuteForPeer}
-            onToggleSettings={() => setShowSettings((prev) => !prev)}
-            myStickers={myStickers}
-            onDragStart={handleCameraOverlayDragStart}
-            onRemoveSticker={removeStickerFromScreen}
-            myEdit={myEdit}
-            editPos={editPos}
-            editVideoElRef={editVideoElRef}
-            onRemoveEdit={() => setMyEdit(null)}
-            onToggleEditPlay={toggleEditPlay}
-            onToggleEditMute={toggleEditMute}
-            currentPhoto={currentPhoto}
-            photos={photos}
-            photoIdx={photoIdx}
-            photoAsVideo={photoAsVideo}
-            photoPos={photoPos}
-            onRemovePhotos={() => {
-              setPhotos([]);
-              setPhotoIdx(0);
-              setPhotoAsVideo(false);
-            }}
-            onSwitchPhoto={switchPhoto}
-            onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
-          >
-            {showSettings && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="settings-panel-enter absolute inset-2 z-40 rounded-xl bg-slate-950/95 text-white border border-white/20 p-3 overflow-y-auto space-y-2.5 text-xs shadow-2xl"
-              >
-                <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
-                  <span className="font-bold text-sm">{t.settingsBtn}</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSettings(false)}
-                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={toggleCamera}
-                    disabled={mediaMode !== 'av'}
-                    className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
-                  >
-                    {camEnabled ? (
-                      <Video className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <VideoOff className="w-4 h-4 text-rose-400" />
-                    )}
-                    <span>{camEnabled ? t.camOn : t.camOffShort}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={toggleMic}
-                    disabled={mediaMode !== 'av'}
-                    className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 flex items-center justify-center gap-1.5 font-medium cursor-pointer"
-                  >
-                    {micEnabled ? (
-                      <Mic className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <MicOff className="w-4 h-4 text-rose-400" />
-                    )}
-                    <span>{micEnabled ? t.micOn : t.micOffShort}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMirrorCam((prev) => !prev)}
-                    className={`py-2 px-2 rounded-xl border flex items-center justify-center gap-1.5 font-medium cursor-pointer ${
-                      mirrorCam
-                        ? 'bg-indigo-600/30 border-indigo-400/50 text-indigo-200'
-                        : 'bg-white/10 border-white/10 text-slate-300'
-                    }`}
-                  >
-                    <FlipHorizontal2 className="w-4 h-4" />
-                    <span>{t.mirrorLabel}</span>
-                  </button>
-
-                  <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
-                    {['hd', 'sd'].map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => applyVideoQuality(q)}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                          videoQuality === q ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {q === 'hd' ? t.qualityHd : t.qualitySd}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      editInputRef.current?.click();
-                      setShowSettings(false);
-                    }}
-                    className="py-2 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
-                  >
-                    <Film className="w-4 h-4" />
-                    <span>{t.editBtn}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      photosInputRef.current?.click();
-                      setShowSettings(false);
-                    }}
-                    className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 flex items-center justify-center gap-1.5 font-semibold cursor-pointer"
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                    <span>{t.photosBtn}</span>
-                  </button>
-                </div>
-
-                <div className="space-y-1 border-t border-white/10 pt-2">
-                  <div className="flex items-center justify-between text-[11px] text-slate-300">
-                    <span>{t.screenStickerTitle}</span>
-                    {myStickers.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setMyStickers([])}
-                        className="text-rose-300 underline cursor-pointer"
-                      >
-                        {t.clearStickers}
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {STICKERS.map((st) => (
-                      <button
-                        key={`screen-${st}`}
-                        type="button"
-                        onClick={() => addStickerToScreen(st)}
-                        className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-base flex items-center justify-center cursor-pointer"
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1 border-t border-white/10 pt-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-slate-300 flex items-center gap-1">
-                      <Music className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{t.musicBtn}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => musicInputRef.current?.click()}
-                      className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-[11px] font-semibold cursor-pointer"
-                    >
-                      {t.musicChooseFile}
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {PRESET_MUSIC.map((tr) => (
-                      <button
-                        key={tr.id}
-                        type="button"
-                        onClick={() => playPresetMusic(tr)}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] truncate cursor-pointer"
-                      >
-                        ▶ {tr.title}
-                      </button>
-                    ))}
-                  </div>
-
-                  {activeMusic && (
-                    <div className="flex items-center justify-between bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1">
-                      <span className="truncate text-emerald-200 text-[11px]">♪ {activeMusic.title}</span>
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={toggleMusicPlay}
-                          className="px-2 py-0.5 rounded bg-white/15 cursor-pointer"
-                        >
-                          {activeMusic.playing ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={stopMusicCompletely}
-                          className="px-2 py-0.5 rounded bg-rose-600 text-[11px] cursor-pointer"
-                        >
-                          {t.musicStop}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </LocalCameraView>
 
           <div className="px-3 py-1 bg-[#dfeaf5] border-t border-slate-200 flex items-center gap-2 text-[11px] text-slate-700 shrink-0">
             <div className="w-4 h-4 rounded bg-blue-600 text-white flex items-center justify-center shrink-0 font-bold text-[10px]">
@@ -1663,43 +1769,43 @@ export default function App() {
             <p className="truncate">{t.rulesText}</p>
           </div>
 
-          {/* Qo'l yoki sichqoncha bilan tortiladigan yozishma oynasi */}
-          <div className="bg-white border-t border-slate-200 shrink-0 flex flex-col">
-            <div
-              onMouseDown={startChatResize}
-              onTouchStart={startChatResize}
-              title="Tortib kattalashtiring yoki kichraytiring"
-              className="w-full py-1 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none"
-            >
-              <GripHorizontal className="w-4 h-3.5 text-slate-500" />
-            </div>
-
-            {messages.length > 0 && (
+          {/* Tortiladigan yozishma oynasi */}
+          <div className="bg-white border-t border-slate-200 flex-1 min-h-0 flex flex-col">
+            {!fullChatMode && (
               <div
-                style={{ height: `${chatHeight}px` }}
-                className="overflow-y-auto px-3 py-1.5 space-y-1.5 bg-white"
+                onMouseDown={startChatResize}
+                onTouchStart={startChatResize}
+                title={lang === 'ru' ? 'Потяните вверх/вниз' : 'Drag up/down to resize'}
+                className="w-full py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-blue-100 border-b border-slate-200 flex items-center justify-center cursor-ns-resize select-none touch-none shrink-0"
               >
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-3 py-1 text-xs sm:text-sm break-words shadow-xs ${
-                        msg.sender === 'me'
-                          ? 'bg-blue-600 text-white'
-                          : msg.sender === 'system'
-                          ? 'bg-slate-100 text-slate-500 text-[11px]'
-                          : 'bg-slate-100 text-slate-900'
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
-                  </div>
-                ))}
-                <div ref={chatEndRef} />
+                <GripHorizontal className="w-5 h-3.5 text-slate-500" />
               </div>
             )}
+
+            <div
+              style={fullChatMode ? { height: '100%' } : { height: `${chatHeight}px` }}
+              className="overflow-y-auto px-3 py-2 space-y-1.5 bg-white flex-1"
+            >
+              {messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${msg.sender === 'me' ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-3 py-1 text-xs sm:text-sm break-words shadow-xs ${
+                      msg.sender === 'me'
+                        ? 'bg-blue-600 text-white'
+                        : msg.sender === 'system'
+                        ? 'bg-slate-100 text-slate-500 text-[11px]'
+                        : 'bg-slate-100 text-slate-900'
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                </div>
+              ))}
+              <div ref={chatEndRef} />
+            </div>
           </div>
 
           <form
