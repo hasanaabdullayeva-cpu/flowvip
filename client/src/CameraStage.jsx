@@ -45,6 +45,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
+// Suhbatdosh kamerasi bloki
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -56,7 +57,7 @@ export function RemoteCameraView({
   children,
 }) {
   return (
-    <div className="relative h-[215px] sm:h-[255px] lg:h-full lg:flex-1 min-h-[200px] w-full bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+    <div className="relative h-[220px] sm:h-[260px] lg:h-full lg:flex-1 min-h-[200px] w-full bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
           {partnerCountry && (
@@ -144,6 +145,7 @@ export function RemoteCameraView({
   );
 }
 
+// Foydalanuvchi kamerasi bloki
 export function LocalCameraView({
   lang,
   localCamBoxRef,
