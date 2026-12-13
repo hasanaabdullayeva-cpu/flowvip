@@ -75,15 +75,14 @@ export function RemoteCameraView({
         </div>
       )}
 
-      <video
+<video
         ref={remoteVideoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-contain object-center bg-black ${
+        className={`w-full h-full object-cover object-top transition-transform duration-150 ${
           hasRemoteStream ? 'block' : 'hidden'
         }`}
       />
-
       {status === 'connected' && peerStage && (
         <>
           {(peerStage.stickers || []).map((st) => (
