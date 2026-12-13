@@ -46,7 +46,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki: kamera qanday kelsa shunday, to'liq oynada
+// Suhbatdosh kamerasi bloki: kadr kesilmasdan, asl nisbatida ko'rsatiladi
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -58,7 +58,7 @@ export function RemoteCameraView({
   children,
 }) {
   return (
-    <div className="relative flex-1 bg-[#25282e] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center min-h-[250px] sm:min-h-[300px] lg:h-full">
+    <div className="relative flex-1 bg-[#1e2126] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center min-h-[250px] sm:min-h-[300px] lg:h-full">
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
           {partnerCountry && (
@@ -75,12 +75,14 @@ export function RemoteCameraView({
         </div>
       )}
 
-      {/* Suhbatdosh videosi: teskari burilmagan, asl holatda, to'liq oynada */}
+      {/* object-contain: yuz kesilmaydi va deformatsiya bo'lmaydi */}
       <video
         ref={remoteVideoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-cover ${hasRemoteStream ? 'block' : 'hidden'}`}
+        className={`w-full h-full object-contain object-center bg-black ${
+          hasRemoteStream ? 'block' : 'hidden'
+        }`}
       />
 
       {status === 'connected' && peerStage && (
@@ -145,7 +147,7 @@ export function RemoteCameraView({
   );
 }
 
-// Foydalanuvchi kamerasi bloki: kamera qanday tursa shunday ko'rsatadi + stiker/edit/rasm
+// Foydalanuvchi kamerasi bloki: kadr kesilmasdan, tabiiy holatda ko'rsatiladi
 export function LocalCameraView({
   lang,
   localCamBoxRef,
@@ -181,15 +183,15 @@ export function LocalCameraView({
   return (
     <div
       ref={localCamBoxRef}
-      className="relative flex-1 min-h-[220px] sm:min-h-[260px] lg:h-auto bg-[#5b5e62] flex items-center justify-center overflow-hidden select-none"
+      className="relative flex-1 min-h-[220px] sm:min-h-[260px] lg:h-auto bg-[#2c2f36] flex items-center justify-center overflow-hidden select-none"
     >
-      {/* Kamera qanday tursa shunday ko'rsatadi; faqat mirrorCam yoqilganda ko'zguda */}
+      {/* object-contain: yuz kesilmaydi, mirrorCam yoqilganda esa ko'zgu holatida */}
       <video
         ref={localVideoRef}
         autoPlay
         playsInline
         muted
-        className={`w-full h-full object-cover ${
+        className={`w-full h-full object-contain object-center bg-black ${
           mirrorCam ? 'scale-x-[-1]' : ''
         } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
       />
