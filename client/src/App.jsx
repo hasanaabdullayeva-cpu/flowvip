@@ -71,14 +71,25 @@ const COUNTRY_NAMES = {
   AE: 'UAE',
   KR: 'South Korea',
   JP: 'Japan',
+  BR: 'Brazil',
 };
 
-function countryFlag(code) {
-  if (!code || code === 'ALL') return '🌍';
-  const upper = code.toUpperCase();
-  if (!/^[A-Z]{2}$/.test(upper)) return '🇺🇿';
-  return String.fromCodePoint(
-    ...[...upper].map((ch) => 127397 + ch.charCodeAt(0))
+// Har qanday davlat kodi (masalan, UZ, RU, BR, DE) uchun avtomatik bayroq komponenti
+function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
+  if (!code || code === 'ALL') {
+    return <span className="text-sm leading-none">🌍</span>;
+  }
+  const clean = String(code).trim().toLowerCase();
+  if (!/^[a-z]{2}$/.test(clean)) {
+    return <span className="text-sm leading-none">🌐</span>;
+  }
+  return (
+    <img
+      src={`https://flagcdn.com/w40/${clean}.png`}
+      alt={clean.toUpperCase()}
+      className={`${sizeClass} rounded-[2px] object-cover inline-block shrink-0 border border-white/25 bg-slate-800`}
+      loading="lazy"
+    />
   );
 }
 
@@ -960,7 +971,6 @@ export default function App() {
     return t.genderAll;
   }
 
-  // Ro'yxatda kamida joriy tanlangan davlat va hozir onlayn bo'lgan davlatlar ko'rinadi
   const availableCountryOptions = (() => {
     const map = new Map();
     for (const item of onlineCountries) {
@@ -1138,8 +1148,9 @@ export default function App() {
                 <h1 className="text-lg sm:text-3xl font-bold tracking-tight">{t.brand}</h1>
                 <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/25 px-2.5 py-0.5 rounded-full border border-white/10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <CountryFlag code={country} sizeClass="w-4 h-3" />
                   <span>
-                    {t.onlineUsers(onlineCount)} • {countryFlag(country)} {country} • {genderLabelText(lookingFor)}
+                    {t.onlineUsers(onlineCount)} • {country} • {genderLabelText(lookingFor)}
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug">
@@ -1156,7 +1167,8 @@ export default function App() {
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                    <span>{countryFlag(country)} {country}</span>
+                    <CountryFlag code={country} sizeClass="w-4 h-3" />
+                    <span>{COUNTRY_NAMES[country] || country}</span>
                   </div>
                 </div>
               </div>
@@ -1191,7 +1203,10 @@ export default function App() {
                       : 'bg-white/10 hover:bg-white/15 text-slate-200'
                   }`}
                 >
-                  <span>🌍 {t.allCountries}</span>
+                  <span className="inline-flex items-center gap-2">
+                    <CountryFlag code="ALL" />
+                    <span>{t.allCountries}</span>
+                  </span>
                   <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
                     {onlineCount}
                   </span>
@@ -1209,9 +1224,11 @@ export default function App() {
                           : 'bg-white/5 hover:bg-white/15 text-slate-200'
                       }`}
                     >
-                      <span>
-                        {countryFlag(item.code)} {item.code}{' '}
-                        {COUNTRY_NAMES[item.code] ? `(${COUNTRY_NAMES[item.code]})` : ''}
+                      <span className="inline-flex items-center gap-2">
+                        <CountryFlag code={item.code} sizeClass="w-5 h-3.5" />
+                        <span>
+                          {COUNTRY_NAMES[item.code] || item.code} ({item.code})
+                        </span>
                       </span>
                       <span className="text-[11px] text-emerald-300">
                         {t.onlineInCountry(item.count)}
@@ -1331,12 +1348,12 @@ export default function App() {
               }}
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
-              <div className="flex items-center gap-1 font-bold text-sm">
+              <div className="flex items-center gap-1.5 font-bold text-sm">
+                <CountryFlag code={country} sizeClass="w-5 h-3.5" />
                 <span>{t.countryBtn}</span>
-                <span>{countryFlag(country)}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
-                {country === 'ALL' ? 'ALL' : `${country} (${COUNTRY_NAMES[country] || country})`}
+                {country === 'ALL' ? 'ALL' : `${COUNTRY_NAMES[country] || country} (${country})`}
               </span>
             </button>
 
@@ -1878,7 +1895,10 @@ export default function App() {
           }}
           className="h-11 rounded-xl bg-white/15 text-white font-semibold text-[11px] flex flex-col items-center justify-center gap-0.5 cursor-pointer"
         >
-          <span>{countryFlag(country)} {country}</span>
+          <span className="inline-flex items-center gap-1">
+            <CountryFlag code={country} sizeClass="w-4 h-3" />
+            <span>{country}</span>
+          </span>
           <span className="text-[10px] text-slate-300 truncate max-w-full px-1">{t.countryBtn}</span>
         </button>
 
