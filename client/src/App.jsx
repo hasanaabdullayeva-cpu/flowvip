@@ -9,6 +9,7 @@ import {
   Volume2,
   Send,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Smartphone,
   ShieldCheck,
@@ -1097,7 +1098,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 2 ta asosiy ekran: yonma-yon (desktop) va ustma-ust (mobil) */}
       <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-3">
         <section className="flex flex-col min-h-0 relative">
           <RemoteCameraView
@@ -1715,7 +1715,6 @@ export default function App() {
         </section>
       </main>
 
-      {/* MOBIL PASTKI QULAY BOSHQARUV PANELI */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1 grid grid-cols-3 gap-1.5">
         {status === 'idle' ? (
           <button
