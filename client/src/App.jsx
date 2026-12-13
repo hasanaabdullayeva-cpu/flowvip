@@ -1156,12 +1156,11 @@ export default function App() {
 
       <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-1.5 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2 pb-14 lg:pb-2.5 overflow-hidden">
         {/* Chap / yuqori blok: suhbatdosh kamerasi va boshqaruv tugmalari */}
-        <section className="flex flex-col min-h-[245px] sm:min-h-[280px] lg:min-h-0 relative">
+        <section className="flex flex-col min-h-0 relative">
           <RemoteCameraView
             remoteVideoRef={remoteVideoRef}
             hasRemoteStream={hasRemoteStream}
             status={status}
-            partnerCountry={activePartnerCountry}
             partnerGender={partnerGender}
             peerStage={peerStage}
             genderLabelText={genderLabelText}
@@ -1199,7 +1198,6 @@ export default function App() {
                 <h1 className="text-base sm:text-2xl font-bold tracking-tight">{t.brand}</h1>
                 <div className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/30 px-2.5 py-0.5 rounded-full border border-white/10">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  <CountryFlag code={country} sizeClass="w-4 h-3" />
                   <span>
                     {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
                   </span>
@@ -1252,7 +1250,7 @@ export default function App() {
                     }}
                     className="py-1.5 px-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow cursor-pointer"
                   >
-                    <CountryFlag code={country} sizeClass="w-4 h-3" />
+                    <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                     <span className="truncate">
                       {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
                     </span>
@@ -1266,7 +1264,6 @@ export default function App() {
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                    <CountryFlag code={country} sizeClass="w-4 h-3" />
                     <span>{COUNTRY_NAMES[country] || country}</span>
                   </div>
                 </div>
@@ -1302,7 +1299,7 @@ export default function App() {
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
-                    <CountryFlag code="ALL" />
+                    <span>🌍</span>
                     <span>{t.allCountries}</span>
                   </span>
                   <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
@@ -1322,11 +1319,8 @@ export default function App() {
                           : 'bg-white/5 hover:bg-white/15 text-slate-200'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <CountryFlag code={item.code} sizeClass="w-5 h-3.5" />
-                        <span>
-                          {COUNTRY_NAMES[item.code] || item.code} ({item.code})
-                        </span>
+                      <span>
+                        {COUNTRY_NAMES[item.code] || item.code} ({item.code})
                       </span>
                       <span className="text-[11px] text-emerald-300">
                         {t.onlineInCountry(item.count)}
@@ -1445,7 +1439,7 @@ export default function App() {
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <div className="flex items-center gap-1.5 font-bold text-sm">
-                <CountryFlag code={country} sizeClass="w-5 h-3.5" />
+                <Globe className="w-4 h-4 text-sky-600" />
                 <span>{t.countryBtn}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
@@ -1472,9 +1466,9 @@ export default function App() {
           </div>
         </section>
 
-{/* O'ng / pastki blok: ixcham kamera va klassik chatruletka uslubidagi chat */}
+        {/* O'ng / pastki blok: ixcham kamera va yozishma oynasi (bayroq faqat shu yerda) */}
         <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
-          <div className="h-[135px] sm:h-[155px] lg:h-[215px] shrink-0 overflow-hidden">
+          <div className="h-[110px] sm:h-[135px] lg:h-[205px] shrink-0 overflow-hidden">
             <LocalCameraView
               lang={lang}
               localCamBoxRef={localCamBoxRef}
@@ -1534,65 +1528,50 @@ export default function App() {
             />
           )}
 
-          {/* Ovoz, sozlamalar va suhbatdosh davlati satri */}
-          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleVoiceMuteForPeer}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
-                  voiceMutedForPeer
-                    ? 'bg-rose-600 text-white border-rose-500'
-                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-                }`}
-              >
-                {voiceMutedForPeer ? (
-                  <VolumeX className="w-3.5 h-3.5" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
-                )}
-                <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
-              </button>
+          {/* Ovoz va sozlamalar satri */}
+          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center gap-1.5 text-xs shrink-0">
+            <button
+              type="button"
+              onClick={toggleVoiceMuteForPeer}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
+                voiceMutedForPeer
+                  ? 'bg-rose-600 text-white border-rose-500'
+                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+              }`}
+            >
+              {voiceMutedForPeer ? (
+                <VolumeX className="w-3.5 h-3.5" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+              )}
+              <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setShowSettings((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
-                  showSettings
-                    ? 'bg-blue-600 text-white border-blue-500'
-                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{t.settingsBtn}</span>
-              </button>
-            </div>
-
-            {status === 'connected' && activePartnerCountry && (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-300 text-[11px] font-semibold text-slate-800 shadow-2xs shrink-0">
-                <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
-                <span>{COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}</span>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowSettings((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
+                showSettings
+                  ? 'bg-blue-600 text-white border-blue-500'
+                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{t.settingsBtn}</span>
+            </button>
           </div>
 
-          {/* Chatruletka uslubidagi yozishma oynasi */}
+          {/* Yozishma oynasi: davlat bayrog'i faqat shu yerda chiqadi */}
           <div className="flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden">
-            <div className="px-3 py-1 bg-[#f4f7fb] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
-              <span className="truncate">{t.rulesText}</span>
-              {status === 'connected' && activePartnerCountry && (
-                <span className="inline-flex items-center gap-1 font-semibold text-slate-700 shrink-0">
-                  <CountryFlag code={activePartnerCountry} sizeClass="w-3.5 h-2.5" />
-                  <span>{activePartnerCountry}</span>
-                </span>
-              )}
+            <div className="px-3 py-1 bg-[#f4f7fb] border-b border-slate-200 text-[11px] text-slate-500 truncate shrink-0">
+              {t.rulesText}
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-1.5 bg-white">
               {status === 'connected' && activePartnerCountry && (
                 <div className="flex items-center justify-center py-0.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-medium text-slate-700">
-                    <CountryFlag code={activePartnerCountry} sizeClass="w-3.5 h-2.5" />
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+                    <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
                     <span>
                       {COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}
                     </span>

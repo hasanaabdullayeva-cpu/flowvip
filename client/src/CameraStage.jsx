@@ -10,23 +10,6 @@ import {
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 
-const COUNTRY_NAMES = {
-  UZ: 'Uzbekistan',
-  RU: 'Russia',
-  KZ: 'Kazakhstan',
-  KG: 'Kyrgyzstan',
-  TJ: 'Tajikistan',
-  TR: 'Turkey',
-  US: 'United States',
-  GB: 'United Kingdom',
-  DE: 'Germany',
-  FR: 'France',
-  AE: 'UAE',
-  KR: 'South Korea',
-  JP: 'Japan',
-  BR: 'Brazil',
-};
-
 export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   if (!code || code === 'ALL') {
     return <span className="text-sm leading-none">🌍</span>;
@@ -45,32 +28,21 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
-// Suhbatdosh kamerasi bloki
+// Suhbatdosh kamerasi bloki (bayroq faqat yozishma oynasida chiqadi)
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
   status,
-  partnerCountry,
   partnerGender,
   peerStage,
   genderLabelText,
   children,
 }) {
   return (
-    <div className="relative h-[220px] sm:h-[260px] lg:h-full lg:flex-1 min-h-[200px] w-full bg-[#22252a] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
-      {status === 'connected' && (
-        <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
-          {partnerCountry && (
-            <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 shadow">
-              <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-              <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
-            </div>
-          )}
-          {partnerGender && partnerGender !== 'all' && (
-            <div className="bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
-              {genderLabelText(partnerGender)}
-            </div>
-          )}
+    <div className="relative h-[215px] sm:h-[245px] lg:h-full lg:flex-1 min-h-[200px] w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center shrink-0">
+      {status === 'connected' && partnerGender && partnerGender !== 'all' && (
+        <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-1 text-[11px] font-semibold text-sky-300 shadow">
+          {genderLabelText(partnerGender)}
         </div>
       )}
 
@@ -177,7 +149,7 @@ export function LocalCameraView({
   return (
     <div
       ref={localCamBoxRef}
-      className="relative w-full h-full bg-[#2b2e34] flex items-center justify-center overflow-hidden select-none"
+      className="relative w-full h-full bg-[#272b31] flex items-center justify-center overflow-hidden select-none"
     >
       <video
         ref={localVideoRef}
