@@ -21,9 +21,47 @@ app.get('/', (req, res) => {
 
 let waitingQueue = [];
 const peers = new Map();
-// socketId -> Set of blocked partner socketIds
+const userProfiles = new Map(); // socketId -> { country, gender, lookingFor }
 const blockedPartners = new Map();
 const reports = [];
+
+function normalizeCountry(code) {
+  if (!code || typeof code !== 'string') return 'UZ';
+  const clean = code.trim().toUpperCase();
+  if (clean === 'ALL') return 'ALL';
+  return /^[A-Z]{2}$/.test(clean) ? clean : 'UZ';
+}
+
+function normalizeGender(val) {
+  if (val === 'male' || val === 'female') return val;
+  return 'all';
+}
+
+function getProfile(socketId) {
+  return (
+    userProfiles.get(socketId) || {
+      country: 'UZ',
+      gender: 'all',
+      lookingFor: 'all',
+    }
+  );
+}
+
+function broadcastStats() {
+  const countryCounts = {};
+  for (const [sid] of io.sockets.sockets) {
+    const prof = getProfile(sid);
+    const c = prof.country && prof.country !== 'ALL' ? prof.country : 'UZ';
+    countryCounts[c] = (countryCounts[c] || 0) + 1;
+  }
+
+  const onlineCountries = Object.entries(countryCounts)
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count);
+
+  io.emit('online-count', io.engine.clientsCount);
+  io.emit('online-countries', onlineCountries);
+}
 
 function getBlockedSet(socketId) {
   if (!blockedPartners.has(socketId)) {
@@ -40,12 +78,44 @@ function removeFromQueue(socketId) {
   waitingQueue = waitingQueue.filter((id) => id !== socketId);
 }
 
+function isCompatibleMatch(idA, idB) {
+  const a = getProfile(idA);
+  const b = getProfile(idB);
+
+  // Davlat tekshiruvi: 'ALL' bo'lsa hammaga mos, aks holda ikkala tomon ham bir xil davlatni xohlashi kerak
+  const countryOk =
+    a.country === 'ALL' ||
+    b.country === 'ALL' ||
+    a.country === b.country;
+
+  if (!countryOk) return false;
+
+  // Jins filtri tekshiruvi
+  const aWantsB = a.lookingFor === 'all' || b.gender === 'all' || a.lookingFor === b.gender;
+  const bWantsA = b.lookingFor === 'all' || a.gender === 'all' || b.lookingFor === a.gender;
+
+  return aWantsB && bWantsA;
+}
+
 function pairUsers(socketA, socketB) {
   peers.set(socketA.id, socketB.id);
   peers.set(socketB.id, socketA.id);
 
-  socketA.emit('matched', { partnerId: socketB.id, initiator: true });
-  socketB.emit('matched', { partnerId: socketA.id, initiator: false });
+  const profA = getProfile(socketA.id);
+  const profB = getProfile(socketB.id);
+
+  socketA.emit('matched', {
+    partnerId: socketB.id,
+    initiator: true,
+    partnerCountry: profB.country,
+    partnerGender: profB.gender,
+  });
+  socketB.emit('matched', {
+    partnerId: socketA.id,
+    initiator: false,
+    partnerCountry: profA.country,
+    partnerGender: profA.gender,
+  });
 }
 
 function findMatchFor(socket) {
@@ -54,6 +124,7 @@ function findMatchFor(socket) {
   const idx = waitingQueue.findIndex((candidateId) => {
     if (candidateId === socket.id) return false;
     if (isBlockedPair(socket.id, candidateId)) return false;
+    if (!isCompatibleMatch(socket.id, candidateId)) return false;
     const candidateSocket = io.sockets.sockets.get(candidateId);
     return Boolean(candidateSocket && candidateSocket.connected && !peers.has(candidateId));
   });
@@ -90,14 +161,43 @@ function unpairUser(socketId, notifyPartner = true) {
 }
 
 io.on('connection', (socket) => {
-  io.emit('online-count', io.engine.clientsCount);
+  userProfiles.set(socket.id, {
+    country: 'UZ',
+    gender: 'all',
+    lookingFor: 'all',
+  });
+  broadcastStats();
 
-  socket.on('find-partner', () => {
+  socket.on('update-preferences', (prefs = {}) => {
+    const prev = getProfile(socket.id);
+    userProfiles.set(socket.id, {
+      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+    });
+    broadcastStats();
+  });
+
+  socket.on('find-partner', (prefs = {}) => {
+    const prev = getProfile(socket.id);
+    userProfiles.set(socket.id, {
+      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+    });
+    broadcastStats();
     unpairUser(socket.id, true);
     findMatchFor(socket);
   });
 
-  socket.on('next-partner', () => {
+  socket.on('next-partner', (prefs = {}) => {
+    const prev = getProfile(socket.id);
+    userProfiles.set(socket.id, {
+      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+    });
+    broadcastStats();
     unpairUser(socket.id, true);
     findMatchFor(socket);
   });
@@ -133,7 +233,6 @@ io.on('connection', (socket) => {
     const partnerId = peers.get(socket.id);
     if (!partnerId) return;
 
-    // Shikoyat qilingan odam bilan qayta ulanmaslik uchun ikki tomonlama blok qo'yamiz
     getBlockedSet(socket.id).add(partnerId);
     getBlockedSet(partnerId).add(socket.id);
 
@@ -159,12 +258,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    userProfiles.delete(socket.id);
     blockedPartners.delete(socket.id);
     for (const set of blockedPartners.values()) {
       set.delete(socket.id);
     }
     unpairUser(socket.id, true);
-    io.emit('online-count', io.engine.clientsCount);
+    broadcastStats();
   });
 });
 
