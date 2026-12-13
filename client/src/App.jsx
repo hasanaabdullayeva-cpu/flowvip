@@ -112,7 +112,7 @@ export default function App() {
 
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [mirrorCam, setMirrorCam] = useState(false);
+  const [mirrorCam, setMirrorCam] = useState(true);
   const [videoQuality, setVideoQuality] = useState('hd');
   const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);

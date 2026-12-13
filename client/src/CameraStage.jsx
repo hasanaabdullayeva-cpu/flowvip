@@ -189,9 +189,9 @@ export function LocalCameraView({
         autoPlay
         playsInline
         muted
-        className={`w-full h-full object-contain object-center bg-black ${
-          mirrorCam ? 'scale-x-[-1]' : ''
-        } ${mediaMode === 'av' && camEnabled ? 'block' : 'hidden'}`}
+ className={`w-full h-full object-contain object-center bg-black ${
+  mirrorCam ? 'scale-x-[-1]' : ''
+}`}
       />
 
       {(mediaMode !== 'av' || !camEnabled) && (
