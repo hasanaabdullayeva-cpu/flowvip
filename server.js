@@ -47,6 +47,18 @@ function getProfile(socketId) {
   );
 }
 
+function applyPrefs(socketId, prefs = {}) {
+  const prev = getProfile(socketId);
+  const nextProfile = {
+    country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
+    gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
+    lookingFor:
+      prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+  };
+  userProfiles.set(socketId, nextProfile);
+  return nextProfile;
+}
+
 function broadcastStats() {
   const countryCounts = {};
   for (const [sid] of io.sockets.sockets) {
@@ -80,19 +92,19 @@ function removeFromQueue(socketId) {
   waitingQueue = waitingQueue.filter((id) => id !== socketId);
 }
 
-// Butun dunyo (ALL) yoki jins filtri yoqilganda davlat cheklovisiz ishlaydi
 function isCompatibleMatch(idA, idB) {
   const a = getProfile(idA);
   const b = getProfile(idB);
 
-  const worldwideMode =
-    a.country === 'ALL' ||
-    b.country === 'ALL' ||
-    a.lookingFor !== 'all' ||
-    b.lookingFor !== 'all';
+  const hasGenderFilter = a.lookingFor !== 'all' || b.lookingFor !== 'all';
 
-  if (!worldwideMode && a.country !== b.country) {
-    return false;
+  if (!hasGenderFilter) {
+    const countryOk =
+      a.country === 'ALL' ||
+      b.country === 'ALL' ||
+      a.country === b.country;
+
+    if (!countryOk) return false;
   }
 
   const aWantsB = a.lookingFor === 'all' || b.gender === a.lookingFor;
@@ -111,13 +123,13 @@ function pairUsers(socketA, socketB) {
   socketA.emit('matched', {
     partnerId: socketB.id,
     initiator: true,
-    partnerCountry: profB.country,
+    partnerCountry: profB.country !== 'ALL' ? profB.country : profA.country,
     partnerGender: profB.gender,
   });
   socketB.emit('matched', {
     partnerId: socketA.id,
     initiator: false,
-    partnerCountry: profA.country,
+    partnerCountry: profA.country !== 'ALL' ? profA.country : profB.country,
     partnerGender: profA.gender,
   });
 }
@@ -178,34 +190,19 @@ io.on('connection', (socket) => {
   broadcastStats();
 
   socket.on('update-preferences', (prefs = {}) => {
-    const prev = getProfile(socket.id);
-    userProfiles.set(socket.id, {
-      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
-    });
+    applyPrefs(socket.id, prefs);
     broadcastStats();
   });
 
   socket.on('find-partner', (prefs = {}) => {
-    const prev = getProfile(socket.id);
-    userProfiles.set(socket.id, {
-      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
-    });
+    applyPrefs(socket.id, prefs);
     broadcastStats();
     unpairUser(socket.id, true);
     findMatchFor(socket);
   });
 
   socket.on('next-partner', (prefs = {}) => {
-    const prev = getProfile(socket.id);
-    userProfiles.set(socket.id, {
-      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
-    });
+    applyPrefs(socket.id, prefs);
     broadcastStats();
     unpairUser(socket.id, true);
     findMatchFor(socket);
