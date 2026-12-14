@@ -555,7 +555,7 @@ export default function App() {
         {
           id: Date.now(),
           sender: 'system',
-          text: `${formatCountryBadge(resolvedCountry)} — ${tRef.current.matchedMsg}`,
+          text: tRef.current.matchedMsg,
           countryCode: resolvedCountry,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
@@ -822,7 +822,7 @@ export default function App() {
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-bold text-sm truncate">{t.brand}</span>
           <span className="inline-flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-[11px] text-slate-200 shrink-0">
-            <CountryFlag code={country} sizeClass="text-sm" />
+            <CountryFlag code={country} sizeClass="w-5 h-3.5" />
             <span>{formatCountryBadge(country)}</span>
           </span>
         </div>
@@ -958,7 +958,7 @@ export default function App() {
                       }}
                       className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <CountryFlag code={country} sizeClass="text-sm" />
+                      <CountryFlag code={country} sizeClass="w-5 h-3.5" />
                       <span className="truncate">
                         {formatCountryBadge(country)}
                       </span>
@@ -971,7 +971,7 @@ export default function App() {
                       <span>Web & Mobile</span>
                     </div>
                     <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                      <CountryFlag code={country} sizeClass="text-sm" />
+                      <CountryFlag code={country} sizeClass="w-5 h-3.5" />
                       <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
                       <span>{formatCountryBadge(country)}</span>
                     </div>
@@ -1008,7 +1008,7 @@ export default function App() {
                     }`}
                   >
                     <span className="inline-flex items-center gap-2">
-                      <CountryFlag code="ALL" sizeClass="text-sm" />
+                      <CountryFlag code="ALL" sizeClass="w-5 h-3.5" />
                       <span>{t.allCountries}</span>
                     </span>
                     <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
@@ -1029,7 +1029,7 @@ export default function App() {
                         }`}
                       >
                         <span className="inline-flex items-center gap-2 truncate">
-                          <CountryFlag code={item.code} sizeClass="text-base" />
+                          <CountryFlag code={item.code} sizeClass="w-6 h-4" />
                           <span className="truncate">
                             {formatCountryBadge(item.code)}
                           </span>
@@ -1148,7 +1148,7 @@ export default function App() {
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <div className="flex items-center gap-1.5 font-bold text-sm">
-                <CountryFlag code={country} sizeClass="text-base" />
+                <CountryFlag code={country} sizeClass="w-6 h-4" />
                 <span>{t.countryBtn}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
@@ -1282,8 +1282,8 @@ export default function App() {
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
               {status === 'connected' && partnerCountry && (
                 <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                    <CountryFlag code={partnerCountry} sizeClass="text-base" />
+                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
+                    <CountryFlag code={partnerCountry} sizeClass="w-6 h-4" />
                     <span>{formatCountryBadge(partnerCountry)}</span>
                   </span>
                 </div>

@@ -1,28 +1,42 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { VideoOff } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 
-export function codeToEmojiFlag(code) {
-  if (!code || code === 'ALL') return '🌍';
-  const clean = String(code).trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(clean)) return '🌍';
-  const base = 127397;
-  return String.fromCodePoint(
-    clean.charCodeAt(0) + base,
-    clean.charCodeAt(1) + base
-  );
-}
+export function CountryFlag({ code, sizeClass = 'w-6 h-4' }) {
+  const clean = code ? String(code).trim().toLowerCase() : '';
+  const isIso2 = /^[a-z]{2}$/.test(clean);
+  const [srcIndex, setSrcIndex] = useState(0);
 
-export function CountryFlag({ code, sizeClass = 'text-base' }) {
-  const flagEmoji = codeToEmojiFlag(code);
+  useEffect(() => {
+    setSrcIndex(0);
+  }, [clean]);
+
+  const sources = isIso2
+    ? [
+        `https://flagcdn.com/w80/${clean}.png`,
+        `https://flagpedia.net/data/flags/h80/${clean}.png`,
+      ]
+    : [];
+
+  if (!isIso2 || srcIndex >= sources.length) {
+    return (
+      <span
+        className={`${sizeClass} inline-flex items-center justify-center rounded-[3px] bg-slate-800 text-white text-[10px] font-bold tracking-wider uppercase shrink-0 border border-white/25 select-none`}
+      >
+        {isIso2 ? clean.toUpperCase() : 'GL'}
+      </span>
+    );
+  }
+
   return (
-    <span
-      role="img"
-      aria-label={code || 'ALL'}
-      className={`${sizeClass} leading-none inline-flex items-center justify-center shrink-0 select-none`}
-    >
-      {flagEmoji}
-    </span>
+    <img
+      src={sources[srcIndex]}
+      alt={clean.toUpperCase()}
+      onError={() => setSrcIndex((prev) => prev + 1)}
+      className={`${sizeClass} rounded-[3px] object-cover inline-block shrink-0 border border-black/15 bg-slate-200 select-none`}
+      loading="eager"
+      referrerPolicy="no-referrer"
+    />
   );
 }
 
@@ -64,7 +78,7 @@ export function RemoteCameraView({
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
           {partnerCountry && (
             <div className="bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow inline-flex items-center gap-1.5">
-              <CountryFlag code={partnerCountry} sizeClass="text-sm" />
+              <CountryFlag code={partnerCountry} sizeClass="w-5 h-3.5" />
               <span>
                 {formatCountryBadge ? formatCountryBadge(partnerCountry) : partnerCountry}
               </span>
