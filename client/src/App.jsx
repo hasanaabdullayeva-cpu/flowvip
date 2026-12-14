@@ -37,14 +37,32 @@ const TURN_URL = import.meta.env.VITE_TURN_URL;
 const TURN_USER = import.meta.env.VITE_TURN_USER;
 const TURN_PASS = import.meta.env.VITE_TURN_PASS;
 
-const RTC_CONFIG = {
-  iceServers: [
+function buildIceServers() {
+  const servers = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    ...(TURN_URL
-      ? [{ urls: TURN_URL.split(','), username: TURN_USER, credential: TURN_PASS }]
-      : []),
-  ],
+  ];
+
+  if (TURN_URL) {
+    const urls = String(TURN_URL)
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+
+    urls.forEach((url) => {
+      const turnEntry = { urls: url };
+      if (TURN_USER) turnEntry.username = TURN_USER;
+      if (TURN_PASS) turnEntry.credential = TURN_PASS;
+      servers.push(turnEntry);
+    });
+  }
+
+  return servers;
+}
+
+const RTC_CONFIG = {
+  iceServers: buildIceServers(),
+  iceCandidatePoolSize: 4,
 };
 
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️', '😂', '👍'];
@@ -427,6 +445,7 @@ export default function App() {
     if (pcRef.current) {
       pcRef.current.ontrack = null;
       pcRef.current.onicecandidate = null;
+      pcRef.current.oniceconnectionstatechange = null;
       pcRef.current.onconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
@@ -472,6 +491,19 @@ export default function App() {
           to: remoteId,
           signal: { type: 'ice-candidate', candidate: event.candidate },
         });
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        setHasRemoteStream(true);
+        if (remoteVideoRef.current?.srcObject) {
+          remoteVideoRef.current.play().catch(() => {});
+        }
+      } else if (pc.iceConnectionState === 'failed') {
+        if (typeof pc.restartIce === 'function') {
+          pc.restartIce();
+        }
       }
     };
 
