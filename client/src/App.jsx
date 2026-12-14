@@ -173,8 +173,14 @@ export default function App() {
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [lookingFor]);
 
-  // Ilova ochilishi bilan davlatni avtomatik aniqlash
+// Ilova ochilishi bilan davlatni avtomatik aniqlash
   useEffect(() => {
+    const manualCountry = localStorage.getItem('flowvip_country');
+    if (manualCountry && /^[A-Z]{2}$/.test(manualCountry.trim().toUpperCase())) {
+      setCountry(manualCountry.trim().toUpperCase());
+      return;
+    }
+
     let active = true;
 
     async function detectCountry() {
