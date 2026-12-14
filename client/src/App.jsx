@@ -67,18 +67,54 @@ const COUNTRY_NAMES = {
   PT: 'Portugal',
   ES: 'Spain',
   IT: 'Italy',
+  ID: 'Indonesia',
+};
+
+const ALPHA3_COUNTRY_CODES = {
+  ID: 'IDN',
+  UZ: 'UZB',
+  RU: 'RUS',
+  KZ: 'KAZ',
+  KG: 'KGZ',
+  TJ: 'TJK',
+  TR: 'TUR',
+  US: 'USA',
+  GB: 'GBR',
+  DE: 'DEU',
+  FR: 'FRA',
+  AE: 'ARE',
+  KR: 'KOR',
+  JP: 'JPN',
+  BR: 'BRA',
+  PT: 'PRT',
+  ES: 'ESP',
+  IT: 'ITA',
 };
 
 function getCountryDisplayName(code) {
-  if (!code || code === 'ALL') return 'ALL';
+  if (!code || code === 'ALL') return 'Worldwide';
+  const clean = String(code).trim().toUpperCase();
   try {
     if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
       const dn = new Intl.DisplayNames(['en'], { type: 'region' });
-      const label = dn.of(code);
-      if (label && label !== code) return label;
+      const label = dn.of(clean);
+      if (label && label !== clean) return label;
     }
   } catch {}
-  return COUNTRY_NAMES[code] || code;
+  return COUNTRY_NAMES[clean] || clean;
+}
+
+function getCountryShortCode(code) {
+  if (!code || code === 'ALL') return 'ALL';
+  const clean = String(code).trim().toUpperCase();
+  if (ALPHA3_COUNTRY_CODES[clean]) return ALPHA3_COUNTRY_CODES[clean];
+  return clean;
+}
+
+function formatCountryBadge(code) {
+  if (!code || code === 'ALL') return 'Worldwide (ALL)';
+  const clean = String(code).trim().toUpperCase();
+  return `${getCountryDisplayName(clean)} (${getCountryShortCode(clean)})`;
 }
 
 export default function App() {
@@ -90,7 +126,7 @@ export default function App() {
   const tRef = useRef(t);
 
   const [country, setCountry] = useState(() => {
-    return localStorage.getItem('flowvip_country') || 'UZ';
+    return localStorage.getItem('flowvip_country') || 'ALL';
   });
   const [onlineCountries, setOnlineCountries] = useState([]);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -173,12 +209,14 @@ export default function App() {
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [lookingFor]);
 
-// Ilova ochilishi bilan davlatni avtomatik aniqlash
   useEffect(() => {
-    const manualCountry = localStorage.getItem('flowvip_country');
-    if (manualCountry && /^[A-Z]{2}$/.test(manualCountry.trim().toUpperCase())) {
-      setCountry(manualCountry.trim().toUpperCase());
-      return;
+    const saved = localStorage.getItem('flowvip_country');
+    if (saved) {
+      const upper = saved.trim().toUpperCase();
+      if (upper === 'ALL' || /^[A-Z]{2}$/.test(upper)) {
+        setCountry(upper);
+        return;
+      }
     }
 
     let active = true;
@@ -618,6 +656,7 @@ export default function App() {
 
   function selectCountryCode(code) {
     setCountry(code);
+    countryRef.current = code;
     setShowCountryPicker(false);
     if (statusRef.current === 'searching') {
       socketRef.current?.emit('find-partner', {
@@ -627,13 +666,23 @@ export default function App() {
     }
   }
 
+  // Jins filtri bosilganda butun dunyo bo'ylab qidiradi
   function updateGenderFilter(nextMyGender, nextLookingFor) {
     setMyGender(nextMyGender);
+    myGenderRef.current = nextMyGender;
     setLookingFor(nextLookingFor);
+    lookingForRef.current = nextLookingFor;
     setGenderWaitAlert(false);
+
+    const nextCountry = nextLookingFor !== 'all' ? 'ALL' : countryRef.current;
+    if (nextLookingFor !== 'all' && countryRef.current !== 'ALL') {
+      setCountry('ALL');
+      countryRef.current = 'ALL';
+    }
+
     if (statusRef.current === 'searching') {
       socketRef.current?.emit('find-partner', {
-        country: countryRef.current,
+        country: nextCountry,
         gender: nextMyGender,
         lookingFor: nextLookingFor,
       });
@@ -702,7 +751,6 @@ export default function App() {
     return /^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]){1,12}$/u.test(clean);
   }
 
-  // Faqat hozir saytda onlayn foydalanuvchisi bor davlatlar ro'yxati
   const availableCountryOptions = (() => {
     const map = new Map();
     for (const item of onlineCountries) {
@@ -720,8 +768,6 @@ export default function App() {
       .sort((a, b) => b.count - a.count);
   })();
 
-  const currentCountryName = getCountryDisplayName(country);
-
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
       <header className="bg-slate-950 text-white px-3 py-1.5 flex items-center justify-between gap-2 border-b border-white/10 text-xs shrink-0">
@@ -730,7 +776,7 @@ export default function App() {
           <span className="font-bold text-sm truncate">{t.brand}</span>
           <span className="inline-flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-[11px] text-slate-200 shrink-0">
             <CountryFlag code={country} sizeClass="w-4 h-3" />
-            <span>{country === 'ALL' ? 'ALL' : `${currentCountryName} (${country})`}</span>
+            <span>{formatCountryBadge(country)}</span>
           </span>
         </div>
 
@@ -785,7 +831,6 @@ export default function App() {
       )}
 
       <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-2.5 lg:overflow-hidden">
-        {/* Chap / yuqori blok: suhbatdosh kamerasi + noutbukda doim ko'rinadigan tugmalar */}
         <section className="flex flex-col min-h-0 lg:h-full relative">
           <div className="h-[220px] sm:h-[260px] lg:h-auto lg:flex-1 lg:min-h-0 w-full">
             <RemoteCameraView
@@ -841,7 +886,7 @@ export default function App() {
                       : t.connectedDesc}
                   </p>
 
-                  <div className="mt-2 grid grid-cols-2 gap-1.5 w-full max-w-[310px] lg:hidden">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 w-full max-w-[320px] lg:hidden">
                     <button
                       type="button"
                       onClick={() => {
@@ -866,7 +911,7 @@ export default function App() {
                     >
                       <CountryFlag code={country} sizeClass="w-4 h-3" />
                       <span className="truncate">
-                        {country === 'ALL' ? 'ALL' : currentCountryName}
+                        {formatCountryBadge(country)}
                       </span>
                     </button>
                   </div>
@@ -879,13 +924,12 @@ export default function App() {
                     <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                       <CountryFlag code={country} sizeClass="w-4 h-3" />
                       <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                      <span>{currentCountryName}</span>
+                      <span>{formatCountryBadge(country)}</span>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Faqat kirgan davlatlar ro'yxati + ALL */}
               {showCountryPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -938,7 +982,7 @@ export default function App() {
                         <span className="inline-flex items-center gap-2 truncate">
                           <CountryFlag code={item.code} sizeClass="w-4 h-3" />
                           <span className="truncate">
-                            {getCountryDisplayName(item.code)} ({item.code})
+                            {formatCountryBadge(item.code)}
                           </span>
                         </span>
                         <span className="text-[11px] text-emerald-300 font-semibold shrink-0 ml-2">
@@ -956,7 +1000,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Jins tanlash oynasi (logolar bilan) */}
               {showGenderPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -1022,7 +1065,6 @@ export default function App() {
             </RemoteCameraView>
           </div>
 
-          {/* Noutbukda doim ko'rinib turadigan 4 ta asosiy tugma */}
           <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2 shrink-0 z-20">
             {status === 'idle' ? (
               <button
@@ -1067,7 +1109,7 @@ export default function App() {
                 <span>{t.countryBtn}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
-                {country === 'ALL' ? 'ALL' : `${currentCountryName} (${country})`}
+                {formatCountryBadge(country)}
               </span>
             </button>
 
@@ -1090,7 +1132,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* O'ng / pastki blok: o'z kamerasi + chat */}
         <section className="lg:flex-1 lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
@@ -1176,7 +1217,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Yozishma oynasi: scroll bo'lganda ham suhbatdosh davlati bayrog'i bilan tepada qotib turadi */}
           <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
@@ -1201,7 +1241,7 @@ export default function App() {
                 <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
                     <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-                    <span>{getCountryDisplayName(partnerCountry)}</span>
+                    <span>{formatCountryBadge(partnerCountry)}</span>
                   </span>
                 </div>
               )}
@@ -1239,7 +1279,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Yozishma input + stikerlar (so'z bilan birga ham, alohida ham) */}
           <form
             onSubmit={handleChatSubmit}
             onClick={(e) => e.stopPropagation()}
@@ -1334,7 +1373,6 @@ export default function App() {
         </section>
       </main>
 
-      {/* Telefon uchun pastki asosiy boshqaruv paneli */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1.5 grid grid-cols-2 gap-2">
         {status === 'idle' ? (
           <button

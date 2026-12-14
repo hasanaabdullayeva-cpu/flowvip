@@ -26,10 +26,10 @@ const blockedPartners = new Map();
 const reports = [];
 
 function normalizeCountry(code) {
-  if (!code || typeof code !== 'string') return 'UZ';
+  if (!code || typeof code !== 'string') return 'ALL';
   const clean = code.trim().toUpperCase();
-  if (clean === 'ALL') return 'ALL';
-  return /^[A-Z]{2}$/.test(clean) ? clean : 'UZ';
+  if (clean === 'ALL' || clean === 'WORLD' || clean === 'GLOBAL') return 'ALL';
+  return /^[A-Z]{2}$/.test(clean) ? clean : 'ALL';
 }
 
 function normalizeGender(val) {
@@ -40,7 +40,7 @@ function normalizeGender(val) {
 function getProfile(socketId) {
   return (
     userProfiles.get(socketId) || {
-      country: 'UZ',
+      country: 'ALL',
       gender: 'all',
       lookingFor: 'all',
     }
@@ -51,8 +51,9 @@ function broadcastStats() {
   const countryCounts = {};
   for (const [sid] of io.sockets.sockets) {
     const prof = getProfile(sid);
-    const c = prof.country && prof.country !== 'ALL' ? prof.country : 'UZ';
-    countryCounts[c] = (countryCounts[c] || 0) + 1;
+    if (prof.country && prof.country !== 'ALL') {
+      countryCounts[prof.country] = (countryCounts[prof.country] || 0) + 1;
+    }
   }
 
   const onlineCountries = Object.entries(countryCounts)
@@ -79,16 +80,20 @@ function removeFromQueue(socketId) {
   waitingQueue = waitingQueue.filter((id) => id !== socketId);
 }
 
+// Butun dunyo (ALL) yoki jins filtri yoqilganda davlat cheklovisiz ishlaydi
 function isCompatibleMatch(idA, idB) {
   const a = getProfile(idA);
   const b = getProfile(idB);
 
-  const countryOk =
+  const worldwideMode =
     a.country === 'ALL' ||
     b.country === 'ALL' ||
-    a.country === b.country;
+    a.lookingFor !== 'all' ||
+    b.lookingFor !== 'all';
 
-  if (!countryOk) return false;
+  if (!worldwideMode && a.country !== b.country) {
+    return false;
+  }
 
   const aWantsB = a.lookingFor === 'all' || b.gender === a.lookingFor;
   const bWantsA = b.lookingFor === 'all' || a.gender === b.lookingFor;
@@ -166,7 +171,7 @@ function unpairUser(socketId, notifyPartner = true) {
 
 io.on('connection', (socket) => {
   userProfiles.set(socket.id, {
-    country: 'UZ',
+    country: 'ALL',
     gender: 'all',
     lookingFor: 'all',
   });
@@ -175,9 +180,9 @@ io.on('connection', (socket) => {
   socket.on('update-preferences', (prefs = {}) => {
     const prev = getProfile(socket.id);
     userProfiles.set(socket.id, {
-      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
     });
     broadcastStats();
   });
@@ -185,9 +190,9 @@ io.on('connection', (socket) => {
   socket.on('find-partner', (prefs = {}) => {
     const prev = getProfile(socket.id);
     userProfiles.set(socket.id, {
-      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor ? normalizeGender(prefs.gender) : prev.lookingFor,
+      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
     });
     broadcastStats();
     unpairUser(socket.id, true);
@@ -197,9 +202,9 @@ io.on('connection', (socket) => {
   socket.on('next-partner', (prefs = {}) => {
     const prev = getProfile(socket.id);
     userProfiles.set(socket.id, {
-      country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
-      gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+      country: prefs.country !== undefined ? normalizeCountry(prefs.country) : prev.country,
+      gender: prefs.gender !== undefined ? normalizeGender(prefs.gender) : prev.gender,
+      lookingFor: prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
     });
     broadcastStats();
     unpairUser(socket.id, true);

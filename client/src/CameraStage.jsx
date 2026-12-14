@@ -8,7 +8,7 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   }
   const clean = String(code).trim().toLowerCase();
   if (!/^[a-z]{2}$/.test(clean)) {
-    return <span className="text-sm leading-none">🌐</span>;
+    return <span className="text-sm leading-none">🌍</span>;
   }
   return (
     <img
