@@ -664,6 +664,12 @@ export default function App() {
     return t.genderAll;
   }
 
+  function isOnlyStickers(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return false;
+    return /^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]){1,12}$/u.test(clean);
+  }
+
   const availableCountryOptions = (() => {
     const map = new Map();
     for (const item of onlineCountries) {
@@ -1149,54 +1155,96 @@ export default function App() {
                 </div>
               )}
 
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    msg.sender === 'me'
-                      ? 'items-end'
-                      : msg.sender === 'system'
-                      ? 'items-center'
-                      : 'items-start'
-                  }`}
-                >
+     {messages.map((msg) => {
+                const pureSticker = msg.sender !== 'system' && isOnlyStickers(msg.text);
+                return (
                   <div
-                    className={`max-w-[88%] lg:max-w-[82%] rounded-2xl px-3.5 py-2 lg:px-3 lg:py-1.5 text-sm lg:text-xs break-words ${
+                    key={msg.id}
+                    className={`flex flex-col ${
                       msg.sender === 'me'
-                        ? 'bg-blue-600 text-white'
+                        ? 'items-end'
                         : msg.sender === 'system'
-                        ? 'bg-slate-100 text-slate-500 text-xs lg:text-[11px] px-3 py-1 rounded-full'
-                        : 'bg-slate-100 text-slate-900'
+                        ? 'items-center'
+                        : 'items-start'
                     }`}
                   >
-                    {msg.text}
+                    <div
+                      className={`max-w-[88%] lg:max-w-[82%] break-words ${
+                        msg.sender === 'system'
+                          ? 'bg-slate-100 text-slate-600 text-xs sm:text-[13px] px-3 py-1 rounded-full'
+                          : pureSticker
+                          ? 'text-3xl sm:text-4xl px-1 py-0.5 leading-none'
+                          : msg.sender === 'me'
+                          ? 'bg-blue-600 text-white rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed shadow-2xs'
+                          : 'bg-slate-100 text-slate-900 rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               <div ref={chatEndRef} />
             </div>
           </div>
 
-          <form
+         <form
             onSubmit={handleChatSubmit}
             onClick={(e) => e.stopPropagation()}
             className="relative px-2.5 py-1.5 bg-[#f4f7fb] border-t border-slate-200 flex items-center gap-1.5 shrink-0"
           >
             {showChatStickers && status === 'connected' && (
-              <div className="absolute bottom-11 right-2.5 bg-white border border-slate-200 shadow-xl rounded-xl p-2 flex flex-wrap gap-1.5 max-w-[260px] z-40">
-                {STICKERS.map((st) => (
+              <div className="absolute bottom-12 right-2.5 bg-white border border-slate-200 shadow-xl rounded-2xl p-2.5 w-[275px] z-40 space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
+                  <span>
+                    {lang === 'ru'
+                      ? 'Нажмите — добавить к тексту'
+                      : 'Tap to add to text'}
+                  </span>
                   <button
-                    key={`chat-${st}`}
                     type="button"
-                    onClick={() => {
-                      sendChatMessage(st);
-                      setShowChatStickers(false);
-                    }}
-                    className="w-8 h-8 rounded-lg hover:bg-slate-100 text-xl flex items-center justify-center cursor-pointer"
+                    onClick={() => setShowChatStickers(false)}
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
-                    {st}
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                ))}
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {STICKERS.map((st) => (
+                    <div key={`chat-${st}`} className="relative group">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraft((prev) => `${prev}${st}`);
+                        }}
+                        onDoubleClick={() => {
+                          sendChatMessage(st);
+                          setShowChatStickers(false);
+                        }}
+                        title={
+                          lang === 'ru'
+                            ? '1 клик: в текст • 2 клика: отправить сразу'
+                            : 'Click: add to text • Double-click: send now'
+                        }
+                        className="w-full h-10 rounded-xl bg-slate-50 hover:bg-slate-100 text-2xl flex items-center justify-center cursor-pointer transition"
+                      >
+                        {st}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sendChatMessage(st);
+                          setShowChatStickers(false);
+                        }}
+                        title={lang === 'ru' ? 'Отправить отдельно' : 'Send alone'}
+                        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center shadow cursor-pointer"
+                      >
+                        <Send className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -1206,7 +1254,7 @@ export default function App() {
               onChange={(e) => setDraft(e.target.value)}
               disabled={status !== 'connected'}
               placeholder={status === 'connected' ? t.chatPlaceholder : t.chatDisabledPlaceholder}
-              className="flex-1 bg-white border border-slate-300 focus:border-blue-500 rounded-full px-3.5 py-1.5 outline-none text-sm lg:text-xs text-slate-900 placeholder:text-slate-400"
+              className="flex-1 bg-white border border-slate-300 focus:border-blue-500 rounded-full px-3.5 py-2 outline-none text-[15px] sm:text-sm text-slate-900 placeholder:text-slate-400"
             />
 
             <button
@@ -1214,17 +1262,21 @@ export default function App() {
               onClick={() => setShowChatStickers((p) => !p)}
               disabled={status !== 'connected'}
               title={t.stickerPicker}
-              className="text-slate-500 hover:text-amber-500 disabled:text-slate-300 p-1.5 cursor-pointer"
+              className={`p-1.5 rounded-full cursor-pointer transition ${
+                showChatStickers
+                  ? 'text-amber-500 bg-amber-50'
+                  : 'text-slate-500 hover:text-amber-500 disabled:text-slate-300'
+              }`}
             >
-              <Smile className="w-4 h-4" />
+              <Smile className="w-5 h-5" />
             </button>
 
             <button
               type="submit"
               disabled={status !== 'connected' || !draft.trim()}
-              className="bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 text-white p-2 rounded-full cursor-pointer transition"
+              className="bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 text-white p-2.5 rounded-full cursor-pointer transition"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4" />
             </button>
           </form>
         </section>
