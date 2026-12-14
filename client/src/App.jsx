@@ -214,6 +214,19 @@ export default function App() {
     };
   }
 
+  function sendMyMetaToPartner(targetId) {
+    const toId = targetId || partnerIdRef.current;
+    if (!toId || !socketRef.current) return;
+    socketRef.current.emit('webrtc-signal', {
+      to: toId,
+      signal: {
+        type: 'peer-meta',
+        country: realCountryRef.current || 'UZ',
+        gender: myGenderRef.current || 'all',
+      },
+    });
+  }
+
   useEffect(() => {
     tRef.current = t;
     localStorage.setItem('flowvip_lang', lang);
@@ -227,6 +240,9 @@ export default function App() {
   useEffect(() => {
     realCountryRef.current = realCountry;
     socketRef.current?.emit('update-preferences', getPrefsPayload());
+    if (statusRef.current === 'connected' && partnerIdRef.current) {
+      sendMyMetaToPartner(partnerIdRef.current);
+    }
   }, [realCountry]);
 
   useEffect(() => {
@@ -285,6 +301,9 @@ export default function App() {
               detectedCountry: clean,
               country: userPickedFilterRef.current ? countryRef.current : clean,
             });
+            if (statusRef.current === 'connected' && partnerIdRef.current) {
+              sendMyMetaToPartner(partnerIdRef.current);
+            }
             return;
           }
         } catch {}
@@ -425,6 +444,7 @@ export default function App() {
   async function createPeerConnection(remoteId, isInitiator) {
     closePeerConnection();
     partnerIdRef.current = remoteId;
+    sendMyMetaToPartner(remoteId);
 
     const localStream = await ensureLocalMedia();
     if (partnerIdRef.current !== remoteId) return;
@@ -458,6 +478,7 @@ export default function App() {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         setHasRemoteStream(true);
+        sendMyMetaToPartner(remoteId);
         tuneSenderBitrate(pc);
         if (remoteVideoRef.current?.srcObject) {
           remoteVideoRef.current.play().catch(() => {});
@@ -484,7 +505,12 @@ export default function App() {
       await pc.setLocalDescription(offer);
       socketRef.current?.emit('webrtc-signal', {
         to: remoteId,
-        signal: { type: 'offer', sdp: pc.localDescription },
+        signal: {
+          type: 'offer',
+          sdp: pc.localDescription,
+          country: realCountryRef.current || 'UZ',
+          gender: myGenderRef.current || 'all',
+        },
       });
     }
   }
@@ -535,7 +561,7 @@ export default function App() {
     socket.on('matched', async (data = {}) => {
       const pId = data.partnerId;
       const initiator = data.initiator;
-     const rawCountry =
+      const rawCountry =
         data.partnerCountry ||
         data.country ||
         data.peerCountry ||
@@ -560,6 +586,7 @@ export default function App() {
       setStatus('connected');
       pcReadyRef.current = createPeerConnection(pId, initiator);
       await pcReadyRef.current;
+      sendMyMetaToPartner(pId);
     });
 
     socket.on('partner-left', () => {
@@ -594,6 +621,19 @@ export default function App() {
 
     socket.on('webrtc-signal', async ({ from, signal }) => {
       if (!signal) return;
+
+      if (signal.country && /^[A-Z]{2}$/i.test(String(signal.country).trim())) {
+        setPartnerCountry(String(signal.country).trim().toUpperCase());
+      }
+      if (signal.gender) {
+        setPartnerGender(signal.gender);
+      }
+
+      if (signal.type === 'peer-meta') {
+        sendMyMetaToPartner(from);
+        return;
+      }
+
       if (signal.type === 'offer') {
         if (partnerIdRef.current === from && pcReadyRef.current) {
           await pcReadyRef.current;
@@ -612,7 +652,12 @@ export default function App() {
         await pc.setLocalDescription(answer);
         socketRef.current?.emit('webrtc-signal', {
           to: from,
-          signal: { type: 'answer', sdp: pc.localDescription },
+          signal: {
+            type: 'answer',
+            sdp: pc.localDescription,
+            country: realCountryRef.current || 'UZ',
+            gender: myGenderRef.current || 'all',
+          },
         });
       } else if (signal.type === 'answer') {
         const pc = pcRef.current;
@@ -815,6 +860,8 @@ export default function App() {
       ? activeCountryOptions
       : [{ code: realCountry || 'UZ', count: Math.max(1, Number(onlineCount) || 1) }];
 
+  const resolvedPartnerCountry = partnerCountry || realCountry || 'UZ';
+
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
       <header className="bg-slate-950 text-white px-3 py-1.5 flex items-center justify-between gap-2 border-b border-white/10 text-xs shrink-0">
@@ -885,7 +932,7 @@ export default function App() {
               hasRemoteStream={hasRemoteStream}
               status={status}
               partnerGender={partnerGender}
-              partnerCountry={partnerCountry}
+              partnerCountry={resolvedPartnerCountry}
               formatCountryBadge={formatCountryBadge}
               genderLabelText={genderLabelText}
             >
@@ -1270,22 +1317,21 @@ export default function App() {
               chatExpanded ? 'cursor-pointer' : ''
             }`}
           >
-         <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
+            <div className="px-2.5 py-1 bg-[#f4f7fb] border-b border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+              <span className="truncate">{t.rulesText}</span>
+              {chatExpanded && (
+                <span className="text-[10px] font-medium text-blue-600 shrink-0">
+                  {lang === 'ru' ? 'Нажмите в чат, чтобы вернуть' : 'Click chat to reset'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
               {status === 'connected' && (
                 <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
                   <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                    <CountryFlag code={partnerCountry || realCountry || 'UZ'} sizeClass="w-6 h-4" />
-                    <span>{formatCountryBadge(partnerCountry || realCountry || 'UZ')}</span>
-                  </span>
-                </div>
-              )}
-
-            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
-              {status === 'connected' && partnerCountry && (
-                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
-                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                    <CountryFlag code={partnerCountry} sizeClass="w-6 h-4" />
-                    <span>{formatCountryBadge(partnerCountry)}</span>
+                    <CountryFlag code={resolvedPartnerCountry} sizeClass="w-6 h-4" />
+                    <span>{formatCountryBadge(resolvedPartnerCountry)}</span>
                   </span>
                 </div>
               )}
