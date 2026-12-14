@@ -4,7 +4,7 @@ import { TRANSLATIONS } from './i18n';
 
 export function CountryFlag({ code, sizeClass = 'w-6 h-4' }) {
   const clean = code ? String(code).trim().toLowerCase() : '';
-  const isIso2 = /^[a-z]{2}$/.test(clean);
+  const isIso2 = /^[a-z]{2}$/.test(clean) && clean !== 'xx';
   const [srcIndex, setSrcIndex] = useState(0);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function CountryFlag({ code, sizeClass = 'w-6 h-4' }) {
       <span
         className={`${sizeClass} inline-flex items-center justify-center rounded-[3px] bg-slate-800 text-white text-[10px] font-bold tracking-wider uppercase shrink-0 border border-white/25 select-none`}
       >
-        {isIso2 ? clean.toUpperCase() : 'GL'}
+        {isIso2 ? clean.toUpperCase() : 'UZ'}
       </span>
     );
   }
@@ -72,18 +72,18 @@ export function RemoteCameraView({
   genderLabelText,
   children,
 }) {
+  const shownCountry = partnerCountry || 'UZ';
+
   return (
     <div className="relative w-full h-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
       {status === 'connected' && (
         <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
-          {partnerCountry && (
-            <div className="bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow inline-flex items-center gap-1.5">
-              <CountryFlag code={partnerCountry} sizeClass="w-5 h-3.5" />
-              <span>
-                {formatCountryBadge ? formatCountryBadge(partnerCountry) : partnerCountry}
-              </span>
-            </div>
-          )}
+          <div className="bg-slate-950/90 border border-white/25 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow inline-flex items-center gap-1.5">
+            <CountryFlag code={shownCountry} sizeClass="w-5 h-3.5" />
+            <span>
+              {formatCountryBadge ? formatCountryBadge(shownCountry) : shownCountry}
+            </span>
+          </div>
 
           {partnerGender && partnerGender !== 'all' && (
             <div className="bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-sky-300 shadow inline-flex items-center gap-1.5">
