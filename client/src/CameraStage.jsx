@@ -20,6 +20,28 @@ export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
   );
 }
 
+export function GenderBadgeIcon({ gender }) {
+  if (gender === 'male') {
+    return (
+      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-500/20 text-sky-400 font-bold text-xs leading-none shrink-0">
+        ♂
+      </span>
+    );
+  }
+  if (gender === 'female') {
+    return (
+      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-pink-500/20 text-pink-400 font-bold text-xs leading-none shrink-0">
+        ♀
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs leading-none shrink-0">
+      ⚥
+    </span>
+  );
+}
+
 export function RemoteCameraView({
   remoteVideoRef,
   hasRemoteStream,
@@ -31,8 +53,9 @@ export function RemoteCameraView({
   return (
     <div className="relative w-full h-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
       {status === 'connected' && partnerGender && partnerGender !== 'all' && (
-        <div className="absolute top-2 left-2 z-20 bg-slate-950/80 border border-white/20 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-sky-300 shadow">
-          {genderLabelText(partnerGender)}
+        <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-sky-300 shadow inline-flex items-center gap-1.5">
+          <GenderBadgeIcon gender={partnerGender} />
+          <span>{genderLabelText(partnerGender)}</span>
         </div>
       )}
 

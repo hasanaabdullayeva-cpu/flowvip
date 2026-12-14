@@ -56,6 +56,7 @@ function broadcastStats() {
   }
 
   const onlineCountries = Object.entries(countryCounts)
+    .filter(([, count]) => count > 0)
     .map(([code, count]) => ({ code, count }))
     .sort((a, b) => b.count - a.count);
 
@@ -186,7 +187,7 @@ io.on('connection', (socket) => {
     userProfiles.set(socket.id, {
       country: prefs.country ? normalizeCountry(prefs.country) : prev.country,
       gender: prefs.gender ? normalizeGender(prefs.gender) : prev.gender,
-      lookingFor: prefs.lookingFor ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
+      lookingFor: prefs.lookingFor ? normalizeGender(prefs.gender) : prev.lookingFor,
     });
     broadcastStats();
     unpairUser(socket.id, true);
@@ -211,8 +212,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('webrtc-signal', ({ to, signal }) => {
-    const targetId = to || peers.get(socket.id);
-    if (targetId && signal) {
+    const partnerId = peers.get(socket.id);
+    const targetId = to && to === partnerId ? to : partnerId;
+    if (targetId && signal && typeof signal === 'object') {
       io.to(targetId).emit('webrtc-signal', {
         from: socket.id,
         signal,
@@ -222,14 +224,13 @@ io.on('connection', (socket) => {
 
   socket.on('chat-message', (payload) => {
     const partnerId = peers.get(socket.id);
-    if (!partnerId || !payload) return;
-    io.to(partnerId).emit('chat-message', payload);
-  });
-
-  socket.on('stage-sync', (stageData) => {
-    const partnerId = peers.get(socket.id);
-    if (!partnerId) return;
-    io.to(partnerId).emit('stage-sync', stageData || null);
+    if (!partnerId || !payload || typeof payload.text !== 'string') return;
+    const cleanText = payload.text.trim().slice(0, 1000);
+    if (!cleanText) return;
+    io.to(partnerId).emit('chat-message', {
+      text: cleanText,
+      time: typeof payload.time === 'string' ? payload.time.slice(0, 12) : '',
+    });
   });
 
   socket.on('report-partner', ({ reason }) => {
@@ -242,7 +243,7 @@ io.on('connection', (socket) => {
     reports.push({
       from: socket.id,
       reported: partnerId,
-      reason: reason || 'Inappropriate behavior',
+      reason: typeof reason === 'string' ? reason.slice(0, 120) : 'User report',
       at: new Date().toISOString(),
     });
     if (reports.length > 500) reports.shift();

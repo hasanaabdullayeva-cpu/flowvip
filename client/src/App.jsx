@@ -23,7 +23,12 @@ import {
   MicOff,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
-import { CountryFlag, RemoteCameraView, LocalCameraView } from './CameraStage';
+import {
+  CountryFlag,
+  GenderBadgeIcon,
+  RemoteCameraView,
+  LocalCameraView,
+} from './CameraStage';
 
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL || 'http://localhost:3001';
@@ -59,7 +64,22 @@ const COUNTRY_NAMES = {
   KR: 'South Korea',
   JP: 'Japan',
   BR: 'Brazil',
+  PT: 'Portugal',
+  ES: 'Spain',
+  IT: 'Italy',
 };
+
+function getCountryDisplayName(code) {
+  if (!code || code === 'ALL') return 'ALL';
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const dn = new Intl.DisplayNames(['en'], { type: 'region' });
+      const label = dn.of(code);
+      if (label && label !== code) return label;
+    }
+  } catch {}
+  return COUNTRY_NAMES[code] || code;
+}
 
 export default function App() {
   const [lang, setLang] = useState(() => {
@@ -72,7 +92,7 @@ export default function App() {
   const [country, setCountry] = useState(() => {
     return localStorage.getItem('flowvip_country') || 'UZ';
   });
-  const [onlineCountries, setOnlineCountries] = useState([{ code: 'UZ', count: 1 }]);
+  const [onlineCountries, setOnlineCountries] = useState([]);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
 
   const [myGender, setMyGender] = useState(() => {
@@ -99,8 +119,8 @@ export default function App() {
 
   const [camEnabled, setCamEnabled] = useState(true);
   const [micEnabled, setMicEnabled] = useState(true);
-  const [mirrorCam, setMirrorCam] = useState(true);
-  const [videoQuality, setVideoQuality] = useState('hd');
+  const [mirrorCam] = useState(true);
+  const [videoQuality] = useState('hd');
   const [voiceMutedForPeer, setVoiceMutedForPeer] = useState(false);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
 
@@ -153,23 +173,29 @@ export default function App() {
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [lookingFor]);
 
+  // Ilova ochilishi bilan davlatni avtomatik aniqlash
   useEffect(() => {
-    if (localStorage.getItem('flowvip_country')) return;
     let active = true;
 
     async function detectCountry() {
       const providers = [
         async () => {
-          const r = await fetch('https://ipwho.is/');
+          const r = await fetch('https://ipwho.is/', { cache: 'no-store' });
           if (!r.ok) return null;
           const d = await r.json();
           return d?.success ? d?.country_code : null;
         },
         async () => {
-          const r = await fetch('https://api.country.is/');
+          const r = await fetch('https://api.country.is/', { cache: 'no-store' });
           if (!r.ok) return null;
           const d = await r.json();
           return d?.country;
+        },
+        async () => {
+          const r = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
+          if (!r.ok) return null;
+          const d = await r.json();
+          return d?.country_code;
         },
       ];
 
@@ -208,7 +234,7 @@ export default function App() {
       if (statusRef.current === 'searching' && lookingForRef.current !== 'all') {
         setGenderWaitAlert(true);
       }
-    }, 3500);
+    }, 3000);
     return () => clearTimeout(timer);
   }, [status, lookingFor]);
 
@@ -407,8 +433,8 @@ export default function App() {
     });
 
     socket.on('online-countries', (list) => {
-      if (Array.isArray(list) && list.length > 0) {
-        setOnlineCountries(list);
+      if (Array.isArray(list)) {
+        setOnlineCountries(list.filter((item) => item && item.code && Number(item.count) > 0));
       }
     });
 
@@ -670,18 +696,25 @@ export default function App() {
     return /^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]){1,12}$/u.test(clean);
   }
 
+  // Faqat hozir saytda onlayn foydalanuvchisi bor davlatlar ro'yxati
   const availableCountryOptions = (() => {
     const map = new Map();
     for (const item of onlineCountries) {
-      if (item.code && item.code !== 'ALL') {
-        map.set(item.code, item.count);
+      const code = String(item.code || '').trim().toUpperCase();
+      const count = Number(item.count || 0);
+      if (code && code !== 'ALL' && count > 0) {
+        map.set(code, count);
       }
     }
-    if (country !== 'ALL' && !map.has(country)) {
+    if (country && country !== 'ALL' && !map.has(country)) {
       map.set(country, 1);
     }
-    return Array.from(map.entries()).map(([code, count]) => ({ code, count }));
+    return Array.from(map.entries())
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count);
   })();
+
+  const currentCountryName = getCountryDisplayName(country);
 
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
@@ -689,7 +722,10 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-bold text-sm truncate">{t.brand}</span>
-          <span className="text-slate-400 hidden sm:inline truncate">• {t.subtitle}</span>
+          <span className="inline-flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-[11px] text-slate-200 shrink-0">
+            <CountryFlag code={country} sizeClass="w-4 h-3" />
+            <span>{country === 'ALL' ? 'ALL' : `${currentCountryName} (${country})`}</span>
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -742,10 +778,10 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-2.5">
-        {/* Chap / yuqori blok: suhbatdosh kamerasi */}
-        <section className="flex flex-col min-h-0 relative">
-          <div className="h-[220px] sm:h-[260px] lg:h-full lg:flex-1 w-full">
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-2.5 lg:overflow-hidden">
+        {/* Chap / yuqori blok: suhbatdosh kamerasi + noutbukda doim ko'rinadigan tugmalar */}
+        <section className="flex flex-col min-h-0 lg:h-full relative">
+          <div className="h-[220px] sm:h-[260px] lg:h-auto lg:flex-1 lg:min-h-0 w-full">
             <RemoteCameraView
               remoteVideoRef={remoteVideoRef}
               hasRemoteStream={hasRemoteStream}
@@ -769,21 +805,22 @@ export default function App() {
 
                   <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/35 px-2.5 py-0.5 rounded-full border border-white/10">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    <GenderBadgeIcon gender={lookingFor} />
                     <span>
                       {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
                     </span>
                   </div>
 
                   {genderWaitAlert && status === 'searching' && (
-                    <div className="mt-1.5 mx-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex items-center justify-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span className="truncate">
-                        {t.genderWaitWarning(genderLabelText(lookingFor))}
-                      </span>
+                    <div className="mt-2 mx-1 px-3 py-2 rounded-xl bg-amber-500/25 border border-amber-300/50 text-amber-100 text-xs flex items-center justify-between gap-2 shadow-lg backdrop-blur-xs">
+                      <div className="flex items-center gap-1.5 text-left">
+                        <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+                        <span>{t.genderWaitWarning(genderLabelText(lookingFor))}</span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => updateGenderFilter(myGender, 'all')}
-                        className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] shrink-0 cursor-pointer transition"
                       >
                         {t.switchToAllBtn}
                       </button>
@@ -798,7 +835,7 @@ export default function App() {
                       : t.connectedDesc}
                   </p>
 
-                  <div className="mt-2 grid grid-cols-2 gap-1.5 w-full max-w-[300px] lg:hidden">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 w-full max-w-[310px] lg:hidden">
                     <button
                       type="button"
                       onClick={() => {
@@ -807,7 +844,7 @@ export default function App() {
                       }}
                       className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <GenderBadgeIcon gender={lookingFor} />
                       <span className="truncate">
                         {t.genderBtn}: {genderLabelText(lookingFor)}
                       </span>
@@ -819,11 +856,11 @@ export default function App() {
                         setShowGenderPicker(false);
                         setShowCountryPicker((p) => !p);
                       }}
-                      className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                      <CountryFlag code={country} sizeClass="w-4 h-3" />
                       <span className="truncate">
-                        {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
+                        {country === 'ALL' ? 'ALL' : currentCountryName}
                       </span>
                     </button>
                   </div>
@@ -834,13 +871,15 @@ export default function App() {
                       <span>Web & Mobile</span>
                     </div>
                     <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
+                      <CountryFlag code={country} sizeClass="w-4 h-3" />
                       <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
-                      <span>{COUNTRY_NAMES[country] || country}</span>
+                      <span>{currentCountryName}</span>
                     </div>
                   </div>
                 </div>
               )}
 
+              {/* Faqat kirgan davlatlar ro'yxati + ALL */}
               {showCountryPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -870,7 +909,7 @@ export default function App() {
                     }`}
                   >
                     <span className="inline-flex items-center gap-2">
-                      <span>🌍</span>
+                      <CountryFlag code="ALL" sizeClass="w-4 h-3" />
                       <span>{t.allCountries}</span>
                     </span>
                     <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
@@ -878,7 +917,7 @@ export default function App() {
                     </span>
                   </button>
 
-                  <div className="space-y-1 max-h-40 overflow-y-auto pr-0.5">
+                  <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
                     {availableCountryOptions.map((item) => (
                       <button
                         key={item.code}
@@ -890,17 +929,20 @@ export default function App() {
                             : 'bg-white/5 hover:bg-white/15 text-slate-200'
                         }`}
                       >
-                        <span>
-                          {COUNTRY_NAMES[item.code] || item.code} ({item.code})
+                        <span className="inline-flex items-center gap-2 truncate">
+                          <CountryFlag code={item.code} sizeClass="w-4 h-3" />
+                          <span className="truncate">
+                            {getCountryDisplayName(item.code)} ({item.code})
+                          </span>
                         </span>
-                        <span className="text-[11px] text-emerald-300">
-                          {t.onlineInCountry(item.count)}
+                        <span className="text-[11px] text-emerald-300 font-semibold shrink-0 ml-2">
+                          {item.count}
                         </span>
                       </button>
                     ))}
                   </div>
 
-                  {availableCountryOptions.length <= 1 && (
+                  {availableCountryOptions.length === 0 && (
                     <p className="text-[11px] text-slate-400 leading-snug">
                       {t.noOtherCountriesYet}
                     </p>
@@ -908,6 +950,7 @@ export default function App() {
                 </div>
               )}
 
+              {/* Jins tanlash oynasi (logolar bilan) */}
               {showGenderPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -935,13 +978,14 @@ export default function App() {
                           key={`my-${g}`}
                           type="button"
                           onClick={() => updateGenderFilter(g, lookingFor)}
-                          className={`py-1.5 rounded-lg font-medium cursor-pointer ${
+                          className={`py-1.5 px-2 rounded-lg font-medium cursor-pointer inline-flex items-center justify-center gap-1 ${
                             myGender === g
                               ? 'bg-blue-600 text-white'
                               : 'bg-white/10 text-slate-300 hover:bg-white/15'
                           }`}
                         >
-                          {genderLabelText(g)}
+                          <GenderBadgeIcon gender={g} />
+                          <span>{genderLabelText(g)}</span>
                         </button>
                       ))}
                     </div>
@@ -955,13 +999,14 @@ export default function App() {
                           key={`want-${g}`}
                           type="button"
                           onClick={() => updateGenderFilter(myGender, g)}
-                          className={`py-1.5 rounded-lg font-medium cursor-pointer ${
+                          className={`py-1.5 px-2 rounded-lg font-medium cursor-pointer inline-flex items-center justify-center gap-1 ${
                             lookingFor === g
                               ? 'bg-emerald-600 text-white'
                               : 'bg-white/10 text-slate-300 hover:bg-white/15'
                           }`}
                         >
-                          {genderLabelText(g)}
+                          <GenderBadgeIcon gender={g} />
+                          <span>{genderLabelText(g)}</span>
                         </button>
                       ))}
                     </div>
@@ -971,7 +1016,8 @@ export default function App() {
             </RemoteCameraView>
           </div>
 
-          <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2 shrink-0">
+          {/* Noutbukda doim ko'rinib turadigan 4 ta asosiy tugma */}
+          <div className="hidden lg:grid grid-cols-4 gap-2.5 mt-2 shrink-0 z-20">
             {status === 'idle' ? (
               <button
                 type="button"
@@ -1011,11 +1057,11 @@ export default function App() {
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <div className="flex items-center gap-1.5 font-bold text-sm">
-                <Globe className="w-4 h-4 text-sky-600" />
+                <CountryFlag code={country} sizeClass="w-4 h-3" />
                 <span>{t.countryBtn}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
-                {country === 'ALL' ? 'ALL' : `${COUNTRY_NAMES[country] || country} (${country})`}
+                {country === 'ALL' ? 'ALL' : `${currentCountryName} (${country})`}
               </span>
             </button>
 
@@ -1027,9 +1073,9 @@ export default function App() {
               }}
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
-              <div className="flex items-center gap-1 font-bold text-sm">
+              <div className="flex items-center gap-1.5 font-bold text-sm">
                 <span>{t.genderBtn}</span>
-                <Users className="w-4 h-4 text-sky-600" />
+                <GenderBadgeIcon gender={lookingFor} />
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
                 {genderLabelText(myGender)} → {genderLabelText(lookingFor)}
@@ -1039,12 +1085,12 @@ export default function App() {
         </section>
 
         {/* O'ng / pastki blok: o'z kamerasi + chat */}
-     <section className="lg:flex-1 lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
-      <div
+        <section className="lg:flex-1 lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+          <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
                 ? 'h-[110px] sm:h-[130px] lg:h-[26%]'
-                : 'h-[240px] sm:h-[280px] lg:h-[58%]'
+                : 'h-[240px] sm:h-[280px] lg:h-[54%]'
             }`}
           >
             <LocalCameraView
@@ -1057,7 +1103,6 @@ export default function App() {
             />
           </div>
 
-          {/* Asosiy media va ovoz tugmalari */}
           <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-1.5 text-xs shrink-0 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -1125,13 +1170,13 @@ export default function App() {
             </button>
           </div>
 
-          {/* Yozishma oynasi */}
-        <div
+          {/* Yozishma oynasi: scroll bo'lganda ham suhbatdosh davlati bayrog'i bilan tepada qotib turadi */}
+          <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
             }}
             className={`${
-              chatExpanded ? 'h-[190px] lg:flex-1' : 'h-[84px] lg:flex-1'
+              chatExpanded ? 'h-[190px] lg:flex-1' : 'h-[110px] lg:flex-1'
             } lg:min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden transition-all duration-200 ${
               chatExpanded ? 'cursor-pointer' : ''
             }`}
@@ -1145,17 +1190,17 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2 bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
               {status === 'connected' && partnerCountry && partnerCountry !== 'ALL' && (
-                <div className="flex items-center justify-center py-0.5">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
                     <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-                    <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
+                    <span>{getCountryDisplayName(partnerCountry)}</span>
                   </span>
                 </div>
               )}
 
-     {messages.map((msg) => {
+              {messages.map((msg) => {
                 const pureSticker = msg.sender !== 'system' && isOnlyStickers(msg.text);
                 return (
                   <div
@@ -1188,7 +1233,8 @@ export default function App() {
             </div>
           </div>
 
-         <form
+          {/* Yozishma input + stikerlar (so'z bilan birga ham, alohida ham) */}
+          <form
             onSubmit={handleChatSubmit}
             onClick={(e) => e.stopPropagation()}
             className="relative px-2.5 py-1.5 bg-[#f4f7fb] border-t border-slate-200 flex items-center gap-1.5 shrink-0"
@@ -1212,7 +1258,7 @@ export default function App() {
 
                 <div className="grid grid-cols-5 gap-1.5">
                   {STICKERS.map((st) => (
-                    <div key={`chat-${st}`} className="relative group">
+                    <div key={`chat-${st}`} className="relative">
                       <button
                         type="button"
                         onClick={() => {
