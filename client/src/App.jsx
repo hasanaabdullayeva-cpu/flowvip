@@ -1033,12 +1033,12 @@ export default function App() {
         </section>
 
         {/* O'ng / pastki blok: o'z kamerasi + chat */}
-        <section className="flex-1 min-h-[340px] lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
-          <div
+     <section className="lg:flex-1 lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+      <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
-                ? 'h-[84px] sm:h-[96px] lg:h-[26%]'
-                : 'h-[140px] sm:h-[170px] lg:h-[54%]'
+                ? 'h-[110px] sm:h-[130px] lg:h-[26%]'
+                : 'h-[240px] sm:h-[280px] lg:h-[58%]'
             }`}
           >
             <LocalCameraView
@@ -1120,11 +1120,13 @@ export default function App() {
           </div>
 
           {/* Yozishma oynasi */}
-          <div
+        <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
             }}
-            className={`flex-1 min-h-[120px] flex flex-col bg-white border-t border-slate-200 overflow-hidden ${
+            className={`${
+              chatExpanded ? 'h-[190px] lg:flex-1' : 'h-[84px] lg:flex-1'
+            } lg:min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden transition-all duration-200 ${
               chatExpanded ? 'cursor-pointer' : ''
             }`}
           >
