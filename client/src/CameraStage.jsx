@@ -2,21 +2,27 @@ import React from 'react';
 import { VideoOff } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 
-export function CountryFlag({ code, sizeClass = 'w-4 h-3' }) {
-  if (!code || code === 'ALL') {
-    return <span className="text-sm leading-none">🌍</span>;
-  }
-  const clean = String(code).trim().toLowerCase();
-  if (!/^[a-z]{2}$/.test(clean)) {
-    return <span className="text-sm leading-none">🌍</span>;
-  }
+export function codeToEmojiFlag(code) {
+  if (!code || code === 'ALL') return '🌍';
+  const clean = String(code).trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(clean)) return '🌍';
+  const base = 127397;
+  return String.fromCodePoint(
+    clean.charCodeAt(0) + base,
+    clean.charCodeAt(1) + base
+  );
+}
+
+export function CountryFlag({ code, sizeClass = 'text-base' }) {
+  const flagEmoji = codeToEmojiFlag(code);
   return (
-    <img
-      src={`https://flagcdn.com/w40/${clean}.png`}
-      alt={clean.toUpperCase()}
-      className={`${sizeClass} rounded-[2px] object-cover inline-block shrink-0 border border-white/25 bg-slate-800`}
-      loading="lazy"
-    />
+    <span
+      role="img"
+      aria-label={code || 'ALL'}
+      className={`${sizeClass} leading-none inline-flex items-center justify-center shrink-0 select-none`}
+    >
+      {flagEmoji}
+    </span>
   );
 }
 

@@ -1246,35 +1246,14 @@ export default function App() {
                 </div>
               )}
 
-              {messages.map((msg) => {
-                const pureSticker = msg.sender !== 'system' && isOnlyStickers(msg.text);
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${
-                      msg.sender === 'me'
-                        ? 'items-end'
-                        : msg.sender === 'system'
-                        ? 'items-center'
-                        : 'items-start'
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[88%] lg:max-w-[82%] break-words ${
-                        msg.sender === 'system'
-                          ? 'bg-slate-100 text-slate-600 text-xs sm:text-[13px] px-3 py-1 rounded-full'
-                          : pureSticker
-                          ? 'text-3xl sm:text-4xl px-1 py-0.5 leading-none'
-                          : msg.sender === 'me'
-                          ? 'bg-blue-600 text-white rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed shadow-2xs'
-                          : 'bg-slate-100 text-slate-900 rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed'
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
-                  </div>
-                );
-              })}
+           {status === 'connected' && partnerCountry && (
+                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
+                    <CountryFlag code={partnerCountry} sizeClass="text-base" />
+                    <span>{formatCountryBadge(partnerCountry)}</span>
+                  </span>
+                </div>
+              )}
               <div ref={chatEndRef} />
             </div>
           </div>
