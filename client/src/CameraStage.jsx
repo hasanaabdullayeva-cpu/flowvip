@@ -53,15 +53,30 @@ export function RemoteCameraView({
   hasRemoteStream,
   status,
   partnerGender,
+  partnerCountry,
+  formatCountryBadge,
   genderLabelText,
   children,
 }) {
   return (
     <div className="relative w-full h-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
-      {status === 'connected' && partnerGender && partnerGender !== 'all' && (
-        <div className="absolute top-2.5 left-2.5 z-20 bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-sky-300 shadow inline-flex items-center gap-1.5">
-          <GenderBadgeIcon gender={partnerGender} />
-          <span>{genderLabelText(partnerGender)}</span>
+      {status === 'connected' && (
+        <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
+          {partnerCountry && (
+            <div className="bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-white shadow inline-flex items-center gap-1.5">
+              <CountryFlag code={partnerCountry} sizeClass="text-sm" />
+              <span>
+                {formatCountryBadge ? formatCountryBadge(partnerCountry) : partnerCountry}
+              </span>
+            </div>
+          )}
+
+          {partnerGender && partnerGender !== 'all' && (
+            <div className="bg-slate-950/85 border border-white/20 rounded-full px-2.5 py-1 text-xs font-semibold text-sky-300 shadow inline-flex items-center gap-1.5">
+              <GenderBadgeIcon gender={partnerGender} />
+              <span>{genderLabelText(partnerGender)}</span>
+            </div>
+          )}
         </div>
       )}
 

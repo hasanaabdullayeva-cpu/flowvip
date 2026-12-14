@@ -125,9 +125,23 @@ export default function App() {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const tRef = useRef(t);
 
-  const [country, setCountry] = useState(() => {
-    return localStorage.getItem('flowvip_country') || 'ALL';
+  const [detectedCountry, setDetectedCountry] = useState(() => {
+    const saved = localStorage.getItem('flowvip_country');
+    if (saved && /^[A-Z]{2}$/i.test(saved.trim())) {
+      return saved.trim().toUpperCase();
+    }
+    return 'UZ';
   });
+
+  const [country, setCountry] = useState(() => {
+    const saved = localStorage.getItem('flowvip_country');
+    if (saved) {
+      const upper = saved.trim().toUpperCase();
+      if (upper === 'ALL' || /^[A-Z]{2}$/.test(upper)) return upper;
+    }
+    return 'ALL';
+  });
+
   const [onlineCountries, setOnlineCountries] = useState([]);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
 
@@ -144,6 +158,7 @@ export default function App() {
   const [partnerGender, setPartnerGender] = useState(null);
 
   const countryRef = useRef(country);
+  const detectedCountryRef = useRef(detectedCountry);
   const myGenderRef = useRef(myGender);
   const lookingForRef = useRef(lookingFor);
 
@@ -180,6 +195,7 @@ export default function App() {
   function getPrefsPayload() {
     return {
       country: countryRef.current,
+      detectedCountry: detectedCountryRef.current,
       gender: myGenderRef.current,
       lookingFor: lookingForRef.current,
     };
@@ -195,6 +211,11 @@ export default function App() {
     localStorage.setItem('flowvip_country', country);
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [country]);
+
+  useEffect(() => {
+    detectedCountryRef.current = detectedCountry;
+    socketRef.current?.emit('update-preferences', getPrefsPayload());
+  }, [detectedCountry]);
 
   useEffect(() => {
     myGenderRef.current = myGender;
@@ -213,9 +234,17 @@ export default function App() {
     const saved = localStorage.getItem('flowvip_country');
     if (saved) {
       const upper = saved.trim().toUpperCase();
-      if (upper === 'ALL' || /^[A-Z]{2}$/.test(upper)) {
+      if (/^[A-Z]{2}$/.test(upper)) {
+        setDetectedCountry(upper);
+        detectedCountryRef.current = upper;
         setCountry(upper);
+        countryRef.current = upper;
+        socketRef.current?.emit('update-preferences', getPrefsPayload());
         return;
+      }
+      if (upper === 'ALL') {
+        setCountry('ALL');
+        countryRef.current = 'ALL';
       }
     }
 
@@ -249,7 +278,13 @@ export default function App() {
           if (!active) return;
           const clean = String(code || '').trim().toUpperCase();
           if (/^[A-Z]{2}$/.test(clean)) {
-            setCountry(clean);
+            setDetectedCountry(clean);
+            detectedCountryRef.current = clean;
+            if (!localStorage.getItem('flowvip_country')) {
+              setCountry(clean);
+              countryRef.current = clean;
+            }
+            socketRef.current?.emit('update-preferences', getPrefsPayload());
             return;
           }
         } catch {}
@@ -493,8 +528,13 @@ export default function App() {
     socket.on('matched', async (data = {}) => {
       const pId = data.partnerId;
       const initiator = data.initiator;
-      const rawCountry = data.partnerCountry || data.country || data.peerCountry;
-      const resolvedCountry = rawCountry ? String(rawCountry).toUpperCase() : null;
+      const rawCountry =
+        data.partnerCountry ||
+        data.country ||
+        data.peerCountry ||
+        detectedCountryRef.current ||
+        (countryRef.current !== 'ALL' ? countryRef.current : 'UZ');
+      const resolvedCountry = String(rawCountry).trim().toUpperCase();
       const resolvedGender = data.partnerGender || data.gender || 'all';
 
       setPartnerCountry(resolvedCountry);
@@ -666,7 +706,6 @@ export default function App() {
     }
   }
 
-  // Jins filtri bosilganda butun dunyo bo'ylab qidiradi
   function updateGenderFilter(nextMyGender, nextLookingFor) {
     setMyGender(nextMyGender);
     myGenderRef.current = nextMyGender;
@@ -760,8 +799,10 @@ export default function App() {
         map.set(code, count);
       }
     }
-    if (country && country !== 'ALL' && !map.has(country)) {
-      map.set(country, 1);
+    if (map.size === 0 && onlineCount > 0) {
+      const fallbackCode =
+        country && country !== 'ALL' ? country : detectedCountry || 'UZ';
+      map.set(fallbackCode, onlineCount);
     }
     return Array.from(map.entries())
       .map(([code, count]) => ({ code, count }))
@@ -775,7 +816,7 @@ export default function App() {
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-bold text-sm truncate">{t.brand}</span>
           <span className="inline-flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-[11px] text-slate-200 shrink-0">
-            <CountryFlag code={country} sizeClass="w-4 h-3" />
+            <CountryFlag code={country} sizeClass="text-sm" />
             <span>{formatCountryBadge(country)}</span>
           </span>
         </div>
@@ -838,6 +879,8 @@ export default function App() {
               hasRemoteStream={hasRemoteStream}
               status={status}
               partnerGender={partnerGender}
+              partnerCountry={partnerCountry}
+              formatCountryBadge={formatCountryBadge}
               genderLabelText={genderLabelText}
             >
               {!hasRemoteStream && (
@@ -909,7 +952,7 @@ export default function App() {
                       }}
                       className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <CountryFlag code={country} sizeClass="w-4 h-3" />
+                      <CountryFlag code={country} sizeClass="text-sm" />
                       <span className="truncate">
                         {formatCountryBadge(country)}
                       </span>
@@ -922,7 +965,7 @@ export default function App() {
                       <span>Web & Mobile</span>
                     </div>
                     <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
-                      <CountryFlag code={country} sizeClass="w-4 h-3" />
+                      <CountryFlag code={country} sizeClass="text-sm" />
                       <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
                       <span>{formatCountryBadge(country)}</span>
                     </div>
@@ -959,7 +1002,7 @@ export default function App() {
                     }`}
                   >
                     <span className="inline-flex items-center gap-2">
-                      <CountryFlag code="ALL" sizeClass="w-4 h-3" />
+                      <CountryFlag code="ALL" sizeClass="text-sm" />
                       <span>{t.allCountries}</span>
                     </span>
                     <span className="text-[11px] bg-black/30 px-2 py-0.5 rounded-full">
@@ -980,7 +1023,7 @@ export default function App() {
                         }`}
                       >
                         <span className="inline-flex items-center gap-2 truncate">
-                          <CountryFlag code={item.code} sizeClass="w-4 h-3" />
+                          <CountryFlag code={item.code} sizeClass="text-base" />
                           <span className="truncate">
                             {formatCountryBadge(item.code)}
                           </span>
@@ -1105,7 +1148,7 @@ export default function App() {
               className="h-20 rounded-2xl bg-gradient-to-b from-white to-[#dfe4ea] hover:from-white hover:to-[#e9edf2] text-slate-800 font-semibold text-xs flex flex-col items-center justify-center gap-1 shadow-md border border-white/80 px-2 text-center cursor-pointer"
             >
               <div className="flex items-center gap-1.5 font-bold text-sm">
-                <CountryFlag code={country} sizeClass="w-4 h-3" />
+                <CountryFlag code={country} sizeClass="text-base" />
                 <span>{t.countryBtn}</span>
               </div>
               <span className="text-[11px] text-slate-600 truncate max-w-full">
@@ -1237,16 +1280,7 @@ export default function App() {
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-2 space-y-2 bg-white relative">
-              {status === 'connected' && partnerCountry && partnerCountry !== 'ALL' && (
-                <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                    <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
-                    <span>{formatCountryBadge(partnerCountry)}</span>
-                  </span>
-                </div>
-              )}
-
-           {status === 'connected' && partnerCountry && (
+              {status === 'connected' && partnerCountry && (
                 <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-1.5 border-b border-slate-100 flex items-center justify-center">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
                     <CountryFlag code={partnerCountry} sizeClass="text-base" />
@@ -1254,6 +1288,36 @@ export default function App() {
                   </span>
                 </div>
               )}
+
+              {messages.map((msg) => {
+                const pureSticker = msg.sender !== 'system' && isOnlyStickers(msg.text);
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.sender === 'me'
+                        ? 'items-end'
+                        : msg.sender === 'system'
+                        ? 'items-center'
+                        : 'items-start'
+                    }`}
+                  >
+                    <div
+                      className={`max-w-[88%] lg:max-w-[82%] break-words ${
+                        msg.sender === 'system'
+                          ? 'bg-slate-100 text-slate-600 text-xs sm:text-[13px] px-3 py-1 rounded-full'
+                          : pureSticker
+                          ? 'text-3xl sm:text-4xl px-1 py-0.5 leading-none'
+                          : msg.sender === 'me'
+                          ? 'bg-blue-600 text-white rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed shadow-2xs'
+                          : 'bg-slate-100 text-slate-900 rounded-2xl px-3.5 py-2 text-[15px] sm:text-sm leading-relaxed'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                );
+              })}
               <div ref={chatEndRef} />
             </div>
           </div>
