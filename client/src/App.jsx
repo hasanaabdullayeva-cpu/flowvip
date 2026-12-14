@@ -141,13 +141,7 @@ function formatCountryBadge(code) {
 }
 
 export default function App() {
-  const initialDetected = (() => {
-    const saved = localStorage.getItem('flowvip_country');
-    if (saved && /^[A-Z]{2}$/i.test(saved.trim())) {
-      return saved.trim().toUpperCase();
-    }
-    return detectLocaleCountry() || 'UZ';
-  })();
+  const initialLocaleCountry = detectLocaleCountry() || 'UZ';
 
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('flowvip_lang');
@@ -156,8 +150,8 @@ export default function App() {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const tRef = useRef(t);
 
-  const [detectedCountry, setDetectedCountry] = useState(initialDetected);
-  const [country, setCountry] = useState(initialDetected);
+  const [realCountry, setRealCountry] = useState(initialLocaleCountry);
+  const [country, setCountry] = useState(initialLocaleCountry);
 
   const [onlineCountries, setOnlineCountries] = useState([]);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -175,7 +169,8 @@ export default function App() {
   const [partnerGender, setPartnerGender] = useState(null);
 
   const countryRef = useRef(country);
-  const detectedCountryRef = useRef(detectedCountry);
+  const realCountryRef = useRef(realCountry);
+  const userPickedFilterRef = useRef(false);
   const myGenderRef = useRef(myGender);
   const lookingForRef = useRef(lookingFor);
 
@@ -212,7 +207,8 @@ export default function App() {
   function getPrefsPayload() {
     return {
       country: countryRef.current,
-      detectedCountry: detectedCountryRef.current,
+      realCountry: realCountryRef.current,
+      detectedCountry: realCountryRef.current,
       gender: myGenderRef.current,
       lookingFor: lookingForRef.current,
     };
@@ -225,14 +221,13 @@ export default function App() {
 
   useEffect(() => {
     countryRef.current = country;
-    localStorage.setItem('flowvip_country', country);
     socketRef.current?.emit('update-preferences', getPrefsPayload());
   }, [country]);
 
   useEffect(() => {
-    detectedCountryRef.current = detectedCountry;
+    realCountryRef.current = realCountry;
     socketRef.current?.emit('update-preferences', getPrefsPayload());
-  }, [detectedCountry]);
+  }, [realCountry]);
 
   useEffect(() => {
     myGenderRef.current = myGender;
@@ -250,7 +245,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    async function detectCountry() {
+    async function autoDetectRealCountry() {
       const providers = [
         async () => {
           const r = await fetch('https://ipwho.is/', { cache: 'no-store' });
@@ -277,17 +272,18 @@ export default function App() {
           const code = await getCode();
           if (!active) return;
           const clean = String(code || '').trim().toUpperCase();
-          if (/^[A-Z]{2}$/.test(clean)) {
-            setDetectedCountry(clean);
-            detectedCountryRef.current = clean;
-            if (!localStorage.getItem('flowvip_country')) {
+          if (/^[A-Z]{2}$/.test(clean) && clean !== 'XX') {
+            setRealCountry(clean);
+            realCountryRef.current = clean;
+            if (!userPickedFilterRef.current) {
               setCountry(clean);
               countryRef.current = clean;
             }
             socketRef.current?.emit('update-preferences', {
               ...getPrefsPayload(),
+              realCountry: clean,
               detectedCountry: clean,
-              country: localStorage.getItem('flowvip_country') || clean,
+              country: userPickedFilterRef.current ? countryRef.current : clean,
             });
             return;
           }
@@ -295,7 +291,7 @@ export default function App() {
       }
     }
 
-    detectCountry();
+    autoDetectRealCountry();
     return () => {
       active = false;
     };
@@ -543,7 +539,7 @@ export default function App() {
         data.partnerCountry ||
         data.country ||
         data.peerCountry ||
-        detectedCountryRef.current ||
+        realCountryRef.current ||
         'UZ';
       const resolvedCountry = String(rawCountry).trim().toUpperCase();
       const resolvedGender = data.partnerGender || data.gender || 'all';
@@ -706,6 +702,7 @@ export default function App() {
   }
 
   function selectCountryCode(code) {
+    userPickedFilterRef.current = true;
     setCountry(code);
     countryRef.current = code;
     setShowCountryPicker(false);
@@ -726,6 +723,7 @@ export default function App() {
 
     const nextCountry = nextLookingFor !== 'all' ? 'ALL' : countryRef.current;
     if (nextLookingFor !== 'all' && countryRef.current !== 'ALL') {
+      userPickedFilterRef.current = true;
       setCountry('ALL');
       countryRef.current = 'ALL';
     }
@@ -733,7 +731,8 @@ export default function App() {
     if (statusRef.current === 'searching') {
       socketRef.current?.emit('find-partner', {
         country: nextCountry,
-        detectedCountry: detectedCountryRef.current,
+        realCountry: realCountryRef.current,
+        detectedCountry: realCountryRef.current,
         gender: nextMyGender,
         lookingFor: nextLookingFor,
       });
@@ -813,7 +812,7 @@ export default function App() {
   const displayCountryOptions =
     activeCountryOptions.length > 0
       ? activeCountryOptions
-      : [{ code: detectedCountry || 'UZ', count: Math.max(1, Number(onlineCount) || 1) }];
+      : [{ code: realCountry || 'UZ', count: Math.max(1, Number(onlineCount) || 1) }];
 
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
@@ -822,8 +821,8 @@ export default function App() {
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-bold text-sm truncate">{t.brand}</span>
           <span className="inline-flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-full text-[11px] text-slate-200 shrink-0">
-            <CountryFlag code={country} sizeClass="w-5 h-3.5" />
-            <span>{formatCountryBadge(country)}</span>
+            <CountryFlag code={realCountry} sizeClass="w-5 h-3.5" />
+            <span>{formatCountryBadge(realCountry)}</span>
           </span>
         </div>
 
