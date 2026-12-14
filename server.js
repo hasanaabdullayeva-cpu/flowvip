@@ -25,11 +25,15 @@ const userProfiles = new Map(); // socketId -> { country, detectedCountry, gende
 const blockedPartners = new Map();
 const reports = [];
 
-function normalizeCountry(code, fallback = 'ALL') {
+function isValidCountryCode(code) {
+  return typeof code === 'string' && /^[A-Z]{2}$/.test(code.trim().toUpperCase());
+}
+
+function normalizeFilterCountry(code, fallback = 'ALL') {
   if (!code || typeof code !== 'string') return fallback;
   const clean = code.trim().toUpperCase();
   if (clean === 'ALL' || clean === 'WORLD' || clean === 'GLOBAL') return 'ALL';
-  return /^[A-Z]{2}$/.test(clean) ? clean : fallback;
+  return isValidCountryCode(clean) ? clean : fallback;
 }
 
 function normalizeGender(val) {
@@ -48,17 +52,30 @@ function getProfile(socketId) {
   );
 }
 
+function getActiveCountry(prof) {
+  if (isValidCountryCode(prof.detectedCountry)) {
+    return prof.detectedCountry.trim().toUpperCase();
+  }
+  if (isValidCountryCode(prof.country)) {
+    return prof.country.trim().toUpperCase();
+  }
+  return 'UZ';
+}
+
 function applyPrefs(socketId, prefs = {}) {
   const prev = getProfile(socketId);
-  const nextDetected =
-    prefs.detectedCountry && /^[A-Z]{2}$/.test(String(prefs.detectedCountry).trim().toUpperCase())
-      ? String(prefs.detectedCountry).trim().toUpperCase()
-      : prefs.country && /^[A-Z]{2}$/.test(String(prefs.country).trim().toUpperCase())
-      ? String(prefs.country).trim().toUpperCase()
-      : prev.detectedCountry || 'UZ';
+
+  let nextDetected = prev.detectedCountry || 'UZ';
+  if (isValidCountryCode(prefs.detectedCountry)) {
+    nextDetected = prefs.detectedCountry.trim().toUpperCase();
+  } else if (isValidCountryCode(prefs.country)) {
+    nextDetected = prefs.country.trim().toUpperCase();
+  }
 
   const nextCountry =
-    prefs.country !== undefined ? normalizeCountry(prefs.country, prev.country) : prev.country;
+    prefs.country !== undefined
+      ? normalizeFilterCountry(prefs.country, prev.country)
+      : prev.country;
 
   const nextProfile = {
     country: nextCountry,
@@ -67,20 +84,17 @@ function applyPrefs(socketId, prefs = {}) {
     lookingFor:
       prefs.lookingFor !== undefined ? normalizeGender(prefs.lookingFor) : prev.lookingFor,
   };
+
   userProfiles.set(socketId, nextProfile);
   return nextProfile;
 }
 
 function broadcastStats() {
   const countryCounts = {};
+
   for (const [sid] of io.sockets.sockets) {
     const prof = getProfile(sid);
-    const activeCountry =
-      prof.country && prof.country !== 'ALL'
-        ? prof.country
-        : prof.detectedCountry && prof.detectedCountry !== 'ALL'
-        ? prof.detectedCountry
-        : 'UZ';
+    const activeCountry = getActiveCountry(prof);
     countryCounts[activeCountry] = (countryCounts[activeCountry] || 0) + 1;
   }
 
@@ -136,10 +150,8 @@ function pairUsers(socketA, socketB) {
   const profA = getProfile(socketA.id);
   const profB = getProfile(socketB.id);
 
-  const countryForA =
-    profB.country !== 'ALL' ? profB.country : profB.detectedCountry || 'UZ';
-  const countryForB =
-    profA.country !== 'ALL' ? profA.country : profA.detectedCountry || 'UZ';
+  const countryForA = getActiveCountry(profB);
+  const countryForB = getActiveCountry(profA);
 
   socketA.emit('matched', {
     partnerId: socketB.id,
@@ -147,6 +159,7 @@ function pairUsers(socketA, socketB) {
     partnerCountry: countryForA,
     partnerGender: profB.gender,
   });
+
   socketB.emit('matched', {
     partnerId: socketA.id,
     initiator: false,

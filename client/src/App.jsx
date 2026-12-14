@@ -91,6 +91,29 @@ const ALPHA3_COUNTRY_CODES = {
   IT: 'ITA',
 };
 
+function detectLocaleCountry() {
+  try {
+    const langTag =
+      (typeof Intl !== 'undefined' &&
+        typeof Intl.DateTimeFormat === 'function' &&
+        Intl.DateTimeFormat().resolvedOptions().locale) ||
+      navigator.language ||
+      '';
+    if (typeof Intl !== 'undefined' && typeof Intl.Locale === 'function') {
+      const region = new Intl.Locale(langTag).region;
+      if (region && /^[A-Z]{2}$/i.test(region)) {
+        return region.toUpperCase();
+      }
+    }
+    const parts = String(langTag).split(/[-_]/);
+    const last = parts[parts.length - 1];
+    if (last && /^[A-Z]{2}$/i.test(last)) {
+      return last.toUpperCase();
+    }
+  } catch {}
+  return 'UZ';
+}
+
 function getCountryDisplayName(code) {
   if (!code || code === 'ALL') return 'Worldwide';
   const clean = String(code).trim().toUpperCase();
@@ -118,6 +141,14 @@ function formatCountryBadge(code) {
 }
 
 export default function App() {
+  const initialDetected = (() => {
+    const saved = localStorage.getItem('flowvip_country');
+    if (saved && /^[A-Z]{2}$/i.test(saved.trim())) {
+      return saved.trim().toUpperCase();
+    }
+    return detectLocaleCountry() || 'UZ';
+  })();
+
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('flowvip_lang');
     return saved === 'ru' ? 'ru' : 'en';
@@ -125,22 +156,8 @@ export default function App() {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   const tRef = useRef(t);
 
-  const [detectedCountry, setDetectedCountry] = useState(() => {
-    const saved = localStorage.getItem('flowvip_country');
-    if (saved && /^[A-Z]{2}$/i.test(saved.trim())) {
-      return saved.trim().toUpperCase();
-    }
-    return 'UZ';
-  });
-
-  const [country, setCountry] = useState(() => {
-    const saved = localStorage.getItem('flowvip_country');
-    if (saved) {
-      const upper = saved.trim().toUpperCase();
-      if (upper === 'ALL' || /^[A-Z]{2}$/.test(upper)) return upper;
-    }
-    return 'ALL';
-  });
+  const [detectedCountry, setDetectedCountry] = useState(initialDetected);
+  const [country, setCountry] = useState(initialDetected);
 
   const [onlineCountries, setOnlineCountries] = useState([]);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -231,23 +248,6 @@ export default function App() {
   }, [lookingFor]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('flowvip_country');
-    if (saved) {
-      const upper = saved.trim().toUpperCase();
-      if (/^[A-Z]{2}$/.test(upper)) {
-        setDetectedCountry(upper);
-        detectedCountryRef.current = upper;
-        setCountry(upper);
-        countryRef.current = upper;
-        socketRef.current?.emit('update-preferences', getPrefsPayload());
-        return;
-      }
-      if (upper === 'ALL') {
-        setCountry('ALL');
-        countryRef.current = 'ALL';
-      }
-    }
-
     let active = true;
 
     async function detectCountry() {
@@ -284,7 +284,11 @@ export default function App() {
               setCountry(clean);
               countryRef.current = clean;
             }
-            socketRef.current?.emit('update-preferences', getPrefsPayload());
+            socketRef.current?.emit('update-preferences', {
+              ...getPrefsPayload(),
+              detectedCountry: clean,
+              country: localStorage.getItem('flowvip_country') || clean,
+            });
             return;
           }
         } catch {}
@@ -513,7 +517,14 @@ export default function App() {
 
     socket.on('online-countries', (list) => {
       if (Array.isArray(list)) {
-        setOnlineCountries(list.filter((item) => item && item.code && Number(item.count) > 0));
+        setOnlineCountries(
+          list.filter(
+            (item) =>
+              item &&
+              /^[A-Z]{2}$/i.test(String(item.code || '').trim()) &&
+              Number(item.count) > 0
+          )
+        );
       }
     });
 
@@ -533,7 +544,7 @@ export default function App() {
         data.country ||
         data.peerCountry ||
         detectedCountryRef.current ||
-        (countryRef.current !== 'ALL' ? countryRef.current : 'UZ');
+        'UZ';
       const resolvedCountry = String(rawCountry).trim().toUpperCase();
       const resolvedGender = data.partnerGender || data.gender || 'all';
 
@@ -544,7 +555,7 @@ export default function App() {
         {
           id: Date.now(),
           sender: 'system',
-          text: tRef.current.matchedMsg,
+          text: `${formatCountryBadge(resolvedCountry)} — ${tRef.current.matchedMsg}`,
           countryCode: resolvedCountry,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
@@ -722,6 +733,7 @@ export default function App() {
     if (statusRef.current === 'searching') {
       socketRef.current?.emit('find-partner', {
         country: nextCountry,
+        detectedCountry: detectedCountryRef.current,
         gender: nextMyGender,
         lookingFor: nextLookingFor,
       });
@@ -790,24 +802,18 @@ export default function App() {
     return /^(?:[\p{Extended_Pictographic}\uFE0F\u200D\s]){1,12}$/u.test(clean);
   }
 
-  const availableCountryOptions = (() => {
-    const map = new Map();
-    for (const item of onlineCountries) {
-      const code = String(item.code || '').trim().toUpperCase();
-      const count = Number(item.count || 0);
-      if (code && code !== 'ALL' && count > 0) {
-        map.set(code, count);
-      }
-    }
-    if (map.size === 0 && onlineCount > 0) {
-      const fallbackCode =
-        country && country !== 'ALL' ? country : detectedCountry || 'UZ';
-      map.set(fallbackCode, onlineCount);
-    }
-    return Array.from(map.entries())
-      .map(([code, count]) => ({ code, count }))
-      .sort((a, b) => b.count - a.count);
-  })();
+  const activeCountryOptions = onlineCountries
+    .map((item) => ({
+      code: String(item.code || '').trim().toUpperCase(),
+      count: Number(item.count || 0),
+    }))
+    .filter((item) => /^[A-Z]{2}$/.test(item.code) && item.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  const displayCountryOptions =
+    activeCountryOptions.length > 0
+      ? activeCountryOptions
+      : [{ code: detectedCountry || 'UZ', count: Math.max(1, Number(onlineCount) || 1) }];
 
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
@@ -1011,7 +1017,7 @@ export default function App() {
                   </button>
 
                   <div className="space-y-1 max-h-44 overflow-y-auto pr-0.5">
-                    {availableCountryOptions.map((item) => (
+                    {displayCountryOptions.map((item) => (
                       <button
                         key={item.code}
                         type="button"
@@ -1034,12 +1040,6 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-
-                  {availableCountryOptions.length === 0 && (
-                    <p className="text-[11px] text-slate-400 leading-snug">
-                      {t.noOtherCountriesYet}
-                    </p>
-                  )}
                 </div>
               )}
 
