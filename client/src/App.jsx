@@ -5,7 +5,6 @@ import {
   Volume2,
   Send,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Smartphone,
   ShieldCheck,
@@ -18,10 +17,13 @@ import {
   Globe,
   Users,
   AlertTriangle,
+  Video,
+  VideoOff,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import { TRANSLATIONS } from './i18n';
 import { CountryFlag, RemoteCameraView, LocalCameraView } from './CameraStage';
-import SettingsPanel from './SettingsPanel';
 
 const SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL || 'http://localhost:3001';
@@ -41,12 +43,6 @@ const RTC_CONFIG = {
 };
 
 const STICKERS = ['🔥', '⚡', '👑', '🎧', '💥', '🕶️', '🚀', '❤️', '😂', '👍'];
-
-const PRESET_MUSIC = [
-  { id: 'track-1', title: 'Phonk Pulse', freq: 110, type: 'sawtooth' },
-  { id: 'track-2', title: 'Midnight Synth', freq: 146.83, type: 'triangle' },
-  { id: 'track-3', title: 'Arena Bass', freq: 82.41, type: 'square' },
-];
 
 const COUNTRY_NAMES = {
   UZ: 'Uzbekistan',
@@ -110,21 +106,8 @@ export default function App() {
 
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
-  const [showSettings, setShowSettings] = useState(false);
   const [showChatStickers, setShowChatStickers] = useState(false);
   const [chatExpanded, setChatExpanded] = useState(false);
-
-  const [myEdit, setMyEdit] = useState(null);
-  const [editPos, setEditPos] = useState({ x: 22, y: 24 });
-
-  const [photos, setPhotos] = useState([]);
-  const [photoIdx, setPhotoIdx] = useState(0);
-  const [photoAsVideo, setPhotoAsVideo] = useState(false);
-  const [photoPos, setPhotoPos] = useState({ x: 72, y: 30 });
-
-  const [myStickers, setMyStickers] = useState([]);
-  const [activeMusic, setActiveMusic] = useState(null);
-  const [peerStage, setPeerStage] = useState(null);
 
   const socketRef = useRef(null);
   const localVideoRef = useRef(null);
@@ -135,37 +118,8 @@ export default function App() {
   const pendingCandidatesRef = useRef([]);
   const pcReadyRef = useRef(null);
   const statusRef = useRef(status);
-
   const chatEndRef = useRef(null);
-  const editInputRef = useRef(null);
-  const photosInputRef = useRef(null);
-  const musicInputRef = useRef(null);
-
   const localCamBoxRef = useRef(null);
-  const editVideoElRef = useRef(null);
-  const musicAudioElRef = useRef(null);
-  const musicStreamTrackRef = useRef(null);
-  const synthRef = useRef({ ctx: null, osc: null, dest: null });
-
-  const dragTargetRef = useRef(null);
-
-  const currentPhoto = photos[photoIdx] || null;
-
-  const myStageRef = useRef({
-    country: country,
-    editDataUrl: null,
-    editName: null,
-    editPaused: false,
-    editPos: { x: 22, y: 24 },
-    photoDataUrl: null,
-    photoName: null,
-    photoIndex: 0,
-    photoTotal: 0,
-    photoAsVideo: false,
-    photoPos: { x: 72, y: 30 },
-    musicTitle: null,
-    stickers: [],
-  });
 
   function getPrefsPayload() {
     return {
@@ -173,15 +127,6 @@ export default function App() {
       gender: myGenderRef.current,
       lookingFor: lookingForRef.current,
     };
-  }
-
-  function emitStageToPeer() {
-    if (statusRef.current === 'connected' && socketRef.current?.connected) {
-      socketRef.current.emit('stage-sync', {
-        ...myStageRef.current,
-        country: countryRef.current,
-      });
-    }
   }
 
   useEffect(() => {
@@ -193,7 +138,6 @@ export default function App() {
     countryRef.current = country;
     localStorage.setItem('flowvip_country', country);
     socketRef.current?.emit('update-preferences', getPrefsPayload());
-    emitStageToPeer();
   }, [country]);
 
   useEffect(() => {
@@ -253,9 +197,6 @@ export default function App() {
     if (status !== 'searching') {
       setGenderWaitAlert(false);
     }
-    if (status === 'connected') {
-      emitStageToPeer();
-    }
   }, [status]);
 
   useEffect(() => {
@@ -270,36 +211,6 @@ export default function App() {
     }, 3500);
     return () => clearTimeout(timer);
   }, [status, lookingFor]);
-
-  useEffect(() => {
-    myStageRef.current = {
-      country: countryRef.current,
-      editDataUrl: myEdit?.dataUrl || null,
-      editName: myEdit?.name || null,
-      editPaused: Boolean(myEdit?.paused),
-      editPos,
-      photoDataUrl: currentPhoto?.dataUrl || null,
-      photoName: currentPhoto?.name || null,
-      photoIndex: photoIdx,
-      photoTotal: photos.length,
-      photoAsVideo: Boolean(currentPhoto && photoAsVideo),
-      photoPos,
-      musicTitle: activeMusic?.playing ? activeMusic.title : null,
-      stickers: myStickers,
-    };
-    emitStageToPeer();
-  }, [
-    country,
-    myEdit,
-    editPos,
-    currentPhoto,
-    photoIdx,
-    photos.length,
-    photoAsVideo,
-    photoPos,
-    activeMusic,
-    myStickers,
-  ]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -330,51 +241,6 @@ export default function App() {
       clearTimeout(timer);
     };
   }, []);
-
-  useEffect(() => {
-    function handleMove(e) {
-      if (!dragTargetRef.current || !localCamBoxRef.current) return;
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      const rect = localCamBoxRef.current.getBoundingClientRect();
-
-      const xPct = Math.min(86, Math.max(14, ((clientX - rect.left) / rect.width) * 100));
-      const yPct = Math.min(84, Math.max(16, ((clientY - rect.top) / rect.height) * 100));
-
-      if (dragTargetRef.current === 'editBox') {
-        setEditPos({ x: xPct, y: yPct });
-      } else if (dragTargetRef.current === 'photoBox') {
-        setPhotoPos({ x: xPct, y: yPct });
-      } else {
-        setMyStickers((prev) =>
-          prev.map((st) =>
-            st.id === dragTargetRef.current ? { ...st, x: xPct, y: yPct } : st
-          )
-        );
-      }
-    }
-
-    function handleUp() {
-      dragTargetRef.current = null;
-    }
-
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-    window.addEventListener('touchmove', handleMove, { passive: true });
-    window.addEventListener('touchend', handleUp);
-
-    return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-      window.removeEventListener('touchmove', handleMove);
-      window.removeEventListener('touchend', handleUp);
-    };
-  }, []);
-
-  function handleCameraOverlayDragStart(e, targetId) {
-    e.stopPropagation();
-    dragTargetRef.current = targetId;
-  }
 
   function getVideoConstraints(quality = videoQuality) {
     return quality === 'sd'
@@ -433,171 +299,6 @@ export default function App() {
     }
   }
 
-  async function applyVideoQuality(nextQuality) {
-    setVideoQuality(nextQuality);
-    const stream = localStreamRef.current;
-    const oldVideoTrack = stream?.getVideoTracks()?.[0];
-    if (!stream || !oldVideoTrack) return;
-
-    try {
-      await oldVideoTrack.applyConstraints(getVideoConstraints(nextQuality));
-      await tuneSenderBitrate(pcRef.current);
-    } catch {
-      if (navigator.mediaDevices?.getUserMedia) {
-        try {
-          const fresh = await navigator.mediaDevices.getUserMedia({
-            video: getVideoConstraints(nextQuality),
-            audio: false,
-          });
-          const newTrack = fresh.getVideoTracks()[0];
-          if (newTrack) {
-            newTrack.enabled = camEnabled;
-            stream.removeTrack(oldVideoTrack);
-            oldVideoTrack.stop();
-            stream.addTrack(newTrack);
-            if (localVideoRef.current) {
-              localVideoRef.current.srcObject = stream;
-              localVideoRef.current.play().catch(() => {});
-            }
-            const sender = pcRef.current?.getSenders().find((s) => s.track?.kind === 'video');
-            if (sender) {
-              await sender.replaceTrack(newTrack);
-              await tuneSenderBitrate(pcRef.current);
-            }
-          }
-        } catch {}
-      }
-    }
-  }
-
-  async function attachAudioTrackToPeer(newAudioTrack) {
-    const pc = pcRef.current;
-    if (!pc || !newAudioTrack) return;
-    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
-    if (sender) {
-      await sender.replaceTrack(newAudioTrack);
-    } else if (localStreamRef.current) {
-      pc.addTrack(newAudioTrack, localStreamRef.current);
-    }
-  }
-
-  async function restoreMicToPeer() {
-    const micTrack = localStreamRef.current?.getAudioTracks()?.[0] || null;
-    if (micTrack) {
-      micTrack.enabled = micEnabled && !voiceMutedForPeer;
-      await attachAudioTrackToPeer(micTrack);
-    }
-  }
-
-  function stopSynthMusic() {
-    if (synthRef.current.osc) {
-      try {
-        synthRef.current.osc.stop();
-        synthRef.current.osc.disconnect();
-      } catch {}
-    }
-    if (synthRef.current.ctx) {
-      try {
-        synthRef.current.ctx.close();
-      } catch {}
-    }
-    synthRef.current = { ctx: null, osc: null, dest: null };
-    musicStreamTrackRef.current = null;
-  }
-
-  async function playPresetMusic(track) {
-    stopSynthMusic();
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const dest = ctx.createMediaStreamDestination();
-
-      osc.type = track.type;
-      osc.frequency.setValueAtTime(track.freq, ctx.currentTime);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      gain.connect(dest);
-      osc.start();
-
-      synthRef.current = { ctx, osc, dest };
-      const audioTrack = dest.stream.getAudioTracks()[0];
-      if (audioTrack) {
-        musicStreamTrackRef.current = audioTrack;
-        await attachAudioTrackToPeer(audioTrack);
-      }
-    }
-    setActiveMusic({ title: track.title, playing: true, isFile: false });
-  }
-
-  async function handleSelectMusicFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    stopSynthMusic();
-    const url = URL.createObjectURL(file);
-    setActiveMusic({ title: file.name, url, playing: true, isFile: true });
-    setTimeout(async () => {
-      const el = musicAudioElRef.current;
-      if (!el) return;
-      el.src = url;
-      try {
-        await el.play();
-        if (typeof el.captureStream === 'function') {
-          const track = el.captureStream().getAudioTracks()[0];
-          if (track) {
-            musicStreamTrackRef.current = track;
-            await attachAudioTrackToPeer(track);
-          }
-        }
-      } catch {}
-    }, 60);
-    e.target.value = '';
-  }
-
-  async function toggleMusicPlay() {
-    if (!activeMusic) return;
-    if (activeMusic.isFile && musicAudioElRef.current) {
-      if (musicAudioElRef.current.paused) {
-        await musicAudioElRef.current.play().catch(() => {});
-        if (typeof musicAudioElRef.current.captureStream === 'function') {
-          const track = musicAudioElRef.current.captureStream().getAudioTracks()[0];
-          if (track) {
-            musicStreamTrackRef.current = track;
-            await attachAudioTrackToPeer(track);
-          }
-        }
-        setActiveMusic((prev) => (prev ? { ...prev, playing: true } : null));
-      } else {
-        musicAudioElRef.current.pause();
-        setActiveMusic((prev) => (prev ? { ...prev, playing: false } : null));
-        await restoreMicToPeer();
-      }
-      return;
-    }
-
-    if (activeMusic.playing) {
-      stopSynthMusic();
-      setActiveMusic((prev) => (prev ? { ...prev, playing: false } : null));
-      await restoreMicToPeer();
-    } else {
-      const found = PRESET_MUSIC.find((m) => m.title === activeMusic.title) || PRESET_MUSIC[0];
-      await playPresetMusic(found);
-    }
-  }
-
-  async function stopMusicCompletely() {
-    stopSynthMusic();
-    if (musicAudioElRef.current) {
-      musicAudioElRef.current.pause();
-      musicAudioElRef.current.removeAttribute('src');
-    }
-    setActiveMusic(null);
-    await restoreMicToPeer();
-  }
-
   function closePeerConnection() {
     if (pcRef.current) {
       pcRef.current.ontrack = null;
@@ -610,7 +311,6 @@ export default function App() {
     pcReadyRef.current = null;
     pendingCandidatesRef.current = [];
     setHasRemoteStream(false);
-    setPeerStage(null);
     setPartnerCountry(null);
     setPartnerGender(null);
     setChatExpanded(false);
@@ -654,7 +354,6 @@ export default function App() {
       if (pc.connectionState === 'connected') {
         setHasRemoteStream(true);
         tuneSenderBitrate(pc);
-        emitStageToPeer();
         if (remoteVideoRef.current?.srcObject) {
           remoteVideoRef.current.play().catch(() => {});
         }
@@ -670,11 +369,7 @@ export default function App() {
         micTrack.enabled = micEnabled && !voiceMutedForPeer;
       }
       localStream.getTracks().forEach((track) => {
-        if (track.kind === 'audio' && musicStreamTrackRef.current && activeMusic?.playing) {
-          pc.addTrack(musicStreamTrackRef.current, localStream);
-        } else {
-          pc.addTrack(track, localStream);
-        }
+        pc.addTrack(track, localStream);
       });
       await tuneSenderBitrate(pc);
     }
@@ -700,7 +395,6 @@ export default function App() {
     socket.on('connect', () => {
       setServerWaking(false);
       socket.emit('update-preferences', getPrefsPayload());
-      emitStageToPeer();
     });
     socket.on('connect_error', () => setServerWaking(true));
     socket.on('disconnect', () => {
@@ -746,17 +440,8 @@ export default function App() {
         },
       ]);
       setStatus('connected');
-      socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       pcReadyRef.current = createPeerConnection(pId, initiator);
       await pcReadyRef.current;
-      socket.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
-    });
-
-    socket.on('stage-sync', (stageData) => {
-      setPeerStage(stageData || null);
-      if (stageData?.country && stageData.country !== 'ALL') {
-        setPartnerCountry(String(stageData.country).toUpperCase());
-      }
     });
 
     socket.on('partner-left', () => {
@@ -811,7 +496,6 @@ export default function App() {
           to: from,
           signal: { type: 'answer', sdp: pc.localDescription },
         });
-        socketRef.current?.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       } else if (signal.type === 'answer') {
         const pc = pcRef.current;
         if (!pc) return;
@@ -820,7 +504,6 @@ export default function App() {
           const cand = pendingCandidatesRef.current.shift();
           await pc.addIceCandidate(new RTCIceCandidate(cand));
         }
-        socketRef.current?.emit('stage-sync', { ...myStageRef.current, country: countryRef.current });
       } else if (signal.type === 'ice-candidate' && signal.candidate) {
         const pc = pcRef.current;
         if (pc && pc.remoteDescription) {
@@ -843,7 +526,6 @@ export default function App() {
     });
 
     return () => {
-      stopSynthMusic();
       closePeerConnection();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((tr) => tr.stop());
@@ -957,83 +639,6 @@ export default function App() {
     }
   }
 
-  function handleSelectEdit(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setMyEdit({ url, dataUrl: reader.result, name: file.name, paused: false, muted: true });
-      setTimeout(() => editVideoElRef.current?.play().catch(() => {}), 50);
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  }
-
-  function toggleEditPlay() {
-    const vid = editVideoElRef.current;
-    if (!vid || !myEdit) return;
-    if (vid.paused) {
-      vid.play().catch(() => {});
-      setMyEdit((prev) => (prev ? { ...prev, paused: false } : null));
-    } else {
-      vid.pause();
-      setMyEdit((prev) => (prev ? { ...prev, paused: true } : null));
-    }
-  }
-
-  function toggleEditMute() {
-    setMyEdit((prev) => {
-      if (!prev) return null;
-      const nextMuted = !prev.muted;
-      if (editVideoElRef.current) editVideoElRef.current.muted = nextMuted;
-      return { ...prev, muted: nextMuted };
-    });
-  }
-
-  function handleSelectPhotos(e) {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    Promise.all(
-      files.map(
-        (f) =>
-          new Promise((resolve) => {
-            const url = URL.createObjectURL(f);
-            const reader = new FileReader();
-            reader.onload = () => resolve({ name: f.name, url, dataUrl: reader.result });
-            reader.onerror = () => resolve({ name: f.name, url, dataUrl: null });
-            reader.readAsDataURL(f);
-          })
-      )
-    ).then((mapped) => {
-      setPhotos(mapped);
-      setPhotoIdx(0);
-      setPhotoAsVideo(false);
-    });
-    e.target.value = '';
-  }
-
-  function switchPhoto(delta) {
-    if (!photos.length) return;
-    setPhotoIdx((prev) => (prev + delta + photos.length) % photos.length);
-  }
-
-  function addStickerToScreen(sticker) {
-    setMyStickers((prev) => [
-      ...prev.slice(-9),
-      {
-        id: `${Date.now()}-${Math.random()}`,
-        sticker,
-        x: 25 + Math.floor(Math.random() * 50),
-        y: 25 + Math.floor(Math.random() * 45),
-      },
-    ]);
-  }
-
-  function removeStickerFromScreen(id) {
-    setMyStickers((prev) => prev.filter((st) => st.id !== id));
-  }
-
   function sendChatMessage(textValue) {
     const trimmed = (textValue || '').trim();
     if (!trimmed || status !== 'connected') return;
@@ -1072,34 +677,8 @@ export default function App() {
     return Array.from(map.entries()).map(([code, count]) => ({ code, count }));
   })();
 
-  const activePartnerCountry =
-    partnerCountry || (peerStage?.country && peerStage.country !== 'ALL' ? peerStage.country : null);
-
   return (
-    <div className="h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans overflow-hidden">
-      <style>{`
-        @keyframes photoMotion {
-          0% { transform: scale(1) translate(0, 0); }
-          50% { transform: scale(1.14) translate(-2%, -2%); }
-          100% { transform: scale(1) translate(0, 0); }
-        }
-        .photo-as-video-anim {
-          animation: photoMotion 4.5s ease-in-out infinite;
-        }
-        @keyframes settingsPop {
-          0% { opacity: 0; transform: scale(0.94) translateY(10px); }
-          100% { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        .settings-panel-enter {
-          animation: settingsPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-      `}</style>
-
-      <input ref={editInputRef} type="file" accept="video/*" onChange={handleSelectEdit} className="hidden" />
-      <input ref={photosInputRef} type="file" accept="image/*" multiple onChange={handleSelectPhotos} className="hidden" />
-      <input ref={musicInputRef} type="file" accept="audio/*" onChange={handleSelectMusicFile} className="hidden" />
-      <audio ref={musicAudioElRef} loop className="hidden" />
-
+    <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#b7cde2] text-slate-900 flex flex-col font-sans lg:overflow-hidden">
       <header className="bg-slate-950 text-white px-3 py-1.5 flex items-center justify-between gap-2 border-b border-white/10 text-xs shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shrink-0" />
@@ -1152,58 +731,37 @@ export default function App() {
         <div className="bg-amber-950 text-amber-200 px-3 py-1 text-xs flex justify-between items-center shrink-0">
           <span>{mediaNotice}</span>
           <button type="button" onClick={ensureLocalMedia} className="underline cursor-pointer">
-            {t.settingsBtn}
+            {t.start}
           </button>
         </div>
       )}
 
-      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-1.5 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2 pb-14 lg:pb-2.5 overflow-hidden">
+      <main className="flex-1 min-h-0 max-w-[1550px] w-full mx-auto p-2 sm:p-2.5 grid grid-cols-1 lg:grid-cols-2 gap-2.5 pb-16 lg:pb-2.5">
         {/* Chap / yuqori blok: suhbatdosh kamerasi */}
-        <section className="flex flex-col min-h-0 relative shrink-0 lg:shrink lg:h-full">
-          <div className="relative h-[152px] sm:h-[184px] lg:h-full lg:flex-1 w-full bg-[#1e2228] text-white rounded-2xl overflow-hidden border border-slate-900/15 shadow-sm flex flex-col items-center justify-center">
+        <section className="flex flex-col min-h-0 relative">
+          <div className="h-[220px] sm:h-[260px] lg:h-full lg:flex-1 w-full">
             <RemoteCameraView
               remoteVideoRef={remoteVideoRef}
               hasRemoteStream={hasRemoteStream}
               status={status}
               partnerGender={partnerGender}
-              peerStage={peerStage}
               genderLabelText={genderLabelText}
             >
               {!hasRemoteStream && (
-                <div className="px-2 py-1 text-center max-w-md flex flex-col items-center justify-center z-10 w-full">
-                  <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 border-white/80 bg-white/10 flex items-center justify-center mb-1 shadow">
+                <div className="px-3 py-2 text-center max-w-md flex flex-col items-center justify-center z-10 w-full">
+                  <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-full border-2 border-white/80 bg-white/10 flex items-center justify-center mb-1.5 shadow">
                     {status === 'searching' ? (
-                      <Search className="w-4 h-4 sm:w-6 sm:h-6 text-emerald-400 animate-pulse" />
+                      <Search className="w-5 h-5 sm:w-7 sm:h-7 text-emerald-400 animate-pulse" />
                     ) : (
-                      <Sparkles className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
+                      <Sparkles className="w-5 h-5 sm:w-7 sm:h-7 text-white" />
                     )}
                   </div>
 
-                  <div className="lg:hidden mb-1 flex items-center gap-2">
-                    {status === 'idle' ? (
-                      <button
-                        type="button"
-                        onClick={handleStartSearch}
-                        className="px-4 py-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow border border-blue-300/40 cursor-pointer"
-                      >
-                        {t.start}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="px-4 py-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow border border-blue-300/40 cursor-pointer"
-                      >
-                        {t.next}
-                      </button>
-                    )}
-                  </div>
-
-                  <h1 className="text-sm sm:text-xl font-bold tracking-tight leading-tight">
+                  <h1 className="text-lg sm:text-2xl font-bold tracking-tight leading-tight">
                     {t.brand}
                   </h1>
 
-                  <div className="mt-0.5 inline-flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-200 bg-black/35 px-2 py-0.5 rounded-full border border-white/10">
+                  <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-200 bg-black/35 px-2.5 py-0.5 rounded-full border border-white/10">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     <span>
                       {t.onlineUsers(onlineCount)} • {genderLabelText(lookingFor)}
@@ -1211,8 +769,8 @@ export default function App() {
                   </div>
 
                   {genderWaitAlert && status === 'searching' && (
-                    <div className="mt-1 mx-1 px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[10px] flex items-center justify-center gap-1.5">
-                      <AlertTriangle className="w-3 h-3 text-amber-300 shrink-0" />
+                    <div className="mt-1.5 mx-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-300/40 text-amber-100 text-[11px] flex items-center justify-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                       <span className="truncate">
                         {t.genderWaitWarning(genderLabelText(lookingFor))}
                       </span>
@@ -1226,7 +784,7 @@ export default function App() {
                     </div>
                   )}
 
-                  <p className="mt-1 text-[11px] sm:text-xs text-slate-300 max-w-xs leading-snug hidden sm:block">
+                  <p className="mt-1.5 text-xs text-slate-300 max-w-xs leading-snug">
                     {status === 'idle'
                       ? t.idleDesc
                       : status === 'searching'
@@ -1234,16 +792,16 @@ export default function App() {
                       : t.connectedDesc}
                   </p>
 
-                  <div className="mt-1.5 grid grid-cols-2 gap-1.5 w-full max-w-[270px] lg:hidden">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 w-full max-w-[300px] lg:hidden">
                     <button
                       type="button"
                       onClick={() => {
                         setShowCountryPicker(false);
                         setShowGenderPicker((p) => !p);
                       }}
-                      className="py-1 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[10px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Users className="w-3 h-3 text-amber-300 shrink-0" />
+                      <Users className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                       <span className="truncate">
                         {t.genderBtn}: {genderLabelText(lookingFor)}
                       </span>
@@ -1255,16 +813,16 @@ export default function App() {
                         setShowGenderPicker(false);
                         setShowCountryPicker((p) => !p);
                       }}
-                      className="py-1 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[10px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      className="py-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <Globe className="w-3 h-3 text-sky-300 shrink-0" />
+                      <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                       <span className="truncate">
                         {country === 'ALL' ? 'ALL' : COUNTRY_NAMES[country] || country}
                       </span>
                     </button>
                   </div>
 
-                  <div className="mt-2 hidden lg:flex gap-2 justify-center">
+                  <div className="mt-2.5 hidden lg:flex gap-2 justify-center">
                     <div className="px-2.5 py-1 rounded-lg bg-black/80 border border-white/25 text-xs flex items-center gap-1.5">
                       <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
                       <span>Web & Mobile</span>
@@ -1280,7 +838,7 @@ export default function App() {
               {showCountryPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2 text-xs"
+                  className="absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2 text-xs"
                 >
                   <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                     <span className="font-bold flex items-center gap-1.5">
@@ -1347,7 +905,7 @@ export default function App() {
               {showGenderPicker && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="settings-panel-enter absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2.5 text-xs"
+                  className="absolute bottom-2 left-2 right-2 sm:left-3 sm:right-auto sm:w-80 z-40 rounded-2xl bg-slate-950/95 text-white border border-white/20 p-3 shadow-2xl space-y-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                     <span className="font-bold flex items-center gap-1.5">
@@ -1474,13 +1032,13 @@ export default function App() {
           </div>
         </section>
 
-        {/* O'ng / pastki blok: telefonda keng chat, noutbukda ixchamroq chat */}
-        <section className="flex-1 min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
+        {/* O'ng / pastki blok: o'z kamerasi + chat */}
+        <section className="flex-1 min-h-[340px] lg:min-h-0 flex flex-col bg-white border border-slate-900/15 shadow-sm rounded-2xl overflow-hidden relative">
           <div
             className={`shrink-0 overflow-hidden transition-all duration-200 ${
               chatExpanded
-                ? 'h-[56px] sm:h-[68px] lg:h-[26%]'
-                : 'h-[92px] sm:h-[112px] lg:h-[58%]'
+                ? 'h-[84px] sm:h-[96px] lg:h-[26%]'
+                : 'h-[140px] sm:h-[170px] lg:h-[54%]'
             }`}
           >
             <LocalCameraView
@@ -1490,65 +1048,44 @@ export default function App() {
               mediaMode={mediaMode}
               camEnabled={camEnabled}
               mirrorCam={mirrorCam}
-              myStickers={myStickers}
-              onDragStart={handleCameraOverlayDragStart}
-              onRemoveSticker={removeStickerFromScreen}
-              myEdit={myEdit}
-              editPos={editPos}
-              editVideoElRef={editVideoElRef}
-              onRemoveEdit={() => setMyEdit(null)}
-              onToggleEditPlay={toggleEditPlay}
-              onToggleEditMute={toggleEditMute}
-              currentPhoto={currentPhoto}
-              photos={photos}
-              photoIdx={photoIdx}
-              photoAsVideo={photoAsVideo}
-              photoPos={photoPos}
-              onRemovePhotos={() => {
-                setPhotos([]);
-                setPhotoIdx(0);
-                setPhotoAsVideo(false);
-              }}
-              onSwitchPhoto={switchPhoto}
-              onTogglePhotoAsVideo={() => setPhotoAsVideo((prev) => !prev)}
             />
           </div>
 
-          {showSettings && (
-            <SettingsPanel
-              lang={lang}
-              onClose={() => setShowSettings(false)}
-              mediaMode={mediaMode}
-              camEnabled={camEnabled}
-              micEnabled={micEnabled}
-              onToggleCamera={toggleCamera}
-              onToggleMic={toggleMic}
-              mirrorCam={mirrorCam}
-              onToggleMirror={() => setMirrorCam((prev) => !prev)}
-              videoQuality={videoQuality}
-              onChangeQuality={applyVideoQuality}
-              onOpenEditPicker={() => editInputRef.current?.click()}
-              onOpenPhotosPicker={() => photosInputRef.current?.click()}
-              stickers={STICKERS}
-              myStickersCount={myStickers.length}
-              onAddSticker={addStickerToScreen}
-              onClearStickers={() => setMyStickers([])}
-              presetMusic={PRESET_MUSIC}
-              activeMusic={activeMusic}
-              onOpenMusicPicker={() => musicInputRef.current?.click()}
-              onPlayPresetMusic={playPresetMusic}
-              onToggleMusicPlay={toggleMusicPlay}
-              onStopMusic={stopMusicCompletely}
-            />
-          )}
+          {/* Asosiy media va ovoz tugmalari */}
+          <div className="px-2.5 py-1.5 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-1.5 text-xs shrink-0 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={toggleCamera}
+                disabled={mediaMode !== 'av'}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 disabled:opacity-40 cursor-pointer"
+              >
+                {camEnabled ? (
+                  <Video className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <VideoOff className="w-3.5 h-3.5 text-rose-600" />
+                )}
+                <span>{camEnabled ? t.camOnShort : t.camOffShort}</span>
+              </button>
 
-          {/* Ovoz, sozlamalar va chatni kattalashtirish tugmasi */}
-          <div className="px-2.5 py-1 bg-[#e6eef7] border-t border-slate-200 flex items-center justify-between gap-1.5 text-xs shrink-0">
-            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleMic}
+                disabled={mediaMode !== 'av'}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 disabled:opacity-40 cursor-pointer"
+              >
+                {micEnabled ? (
+                  <Mic className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <MicOff className="w-3.5 h-3.5 text-rose-600" />
+                )}
+                <span>{micEnabled ? t.micOn : t.micOffShort}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={toggleVoiceMuteForPeer}
-                className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer border transition ${
                   voiceMutedForPeer
                     ? 'bg-rose-600 text-white border-rose-500'
                     : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
@@ -1561,25 +1098,12 @@ export default function App() {
                 )}
                 <span>{voiceMutedForPeer ? t.voiceMutedBtn : t.voiceMuteBtn}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setShowSettings((prev) => !prev)}
-                className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer border transition ${
-                  showSettings
-                    ? 'bg-blue-600 text-white border-blue-500'
-                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>{t.settingsBtn}</span>
-              </button>
             </div>
 
             <button
               type="button"
               onClick={() => setChatExpanded((prev) => !prev)}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border transition ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border transition ${
                 chatExpanded
                   ? 'bg-slate-800 text-white border-slate-700'
                   : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
@@ -1595,12 +1119,12 @@ export default function App() {
             </button>
           </div>
 
-          {/* Yozishma oynasi: kattalashganda ustiga bossa o'z holiga qaytadi */}
+          {/* Yozishma oynasi */}
           <div
             onClick={() => {
               if (chatExpanded) setChatExpanded(false);
             }}
-            className={`flex-1 min-h-0 flex flex-col bg-white border-t border-slate-200 overflow-hidden ${
+            className={`flex-1 min-h-[120px] flex flex-col bg-white border-t border-slate-200 overflow-hidden ${
               chatExpanded ? 'cursor-pointer' : ''
             }`}
           >
@@ -1614,13 +1138,11 @@ export default function App() {
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2 bg-white">
-              {status === 'connected' && activePartnerCountry && (
+              {status === 'connected' && partnerCountry && partnerCountry !== 'ALL' && (
                 <div className="flex items-center justify-center py-0.5">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
-                    <CountryFlag code={activePartnerCountry} sizeClass="w-4 h-3" />
-                    <span>
-                      {COUNTRY_NAMES[activePartnerCountry] || activePartnerCountry}
-                    </span>
+                    <CountryFlag code={partnerCountry} sizeClass="w-4 h-3" />
+                    <span>{COUNTRY_NAMES[partnerCountry] || partnerCountry}</span>
                   </span>
                 </div>
               )}
@@ -1706,7 +1228,8 @@ export default function App() {
         </section>
       </main>
 
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1 grid grid-cols-3 gap-1.5">
+      {/* Telefon uchun pastki asosiy boshqaruv paneli */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-white/15 px-2 py-1.5 grid grid-cols-2 gap-2">
         {status === 'idle' ? (
           <button
             type="button"
@@ -1731,21 +1254,10 @@ export default function App() {
           type="button"
           onClick={handleStop}
           disabled={status === 'idle'}
-          className="h-11 rounded-xl bg-rose-900/75 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+          className="h-11 rounded-xl bg-rose-900/80 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Square className="w-4 h-4" />
           <span>{t.stop}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowSettings((prev) => !prev)}
-          className={`h-11 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
-            showSettings ? 'bg-indigo-600 text-white' : 'bg-white/15 text-white'
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-          <span>{t.settingsBtn}</span>
         </button>
       </div>
     </div>
